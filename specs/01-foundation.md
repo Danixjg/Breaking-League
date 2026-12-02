@@ -68,7 +68,7 @@ pub struct Timeline { pub game: GameRef, pub frames: Vec<Frame> /* every 60 s fr
 pub enum MacroAction { Farm, Objective, Fight, Poke, Rotate, Vision }
 pub struct Moment { pub game: GameRef, pub t: u32, pub window: (u32, u32),
                     pub trigger: GameEvent, pub tags: Vec<Tag>, pub focus: Vec<PlayerId> }
-pub struct Tag { pub code: &'static str /* e.g. "DIED_BEFORE_OBJECTIVE" */,
+pub struct Tag { pub code: String /* e.g. "DIED_BEFORE_OBJECTIVE" */,
                  pub side: Side, pub players: Vec<PlayerId>, pub detail: String }
 pub struct Prediction { pub player: PlayerId, pub t: u32,
                         pub probs: Vec<(MacroAction, f32)>, pub target: Option<Vec2> }
@@ -83,7 +83,7 @@ pub trait MatchSource {
 // split.rs
 pub fn is_test(series: &SeriesId) -> bool; // fnv1a-64(series.0) % 5 == 0
 ```
-(`Tag::code` may become `String` if serde makes `&'static str` awkward; decide before freezing.)
+(`Tag::code` is a `String`: `&'static str` can't be deserialized. Decided when `core-model` was frozen.)
 
 **Tests:** serde round-trip for every type; `is_test` is stable (golden values for 5 IDs); roughly 20% of the 745 series IDs are test.
 
