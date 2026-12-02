@@ -1,6 +1,6 @@
 # 01 — Foundation agent
 
-**Owns:** workspace root, CI, `crates/core-model`, `crates/champions`, `fixtures/`.
+**Owns:** workspace root, CI, `crates/core-model`, `crates/champions`, `tools/fixtures/`.
 Ship `core-model` and fixtures before anything else; every other agent depends on them. Once they're frozen you are the contract keeper: review every `contract` PR.
 
 ## 1. Workspace + CI
@@ -88,11 +88,19 @@ pub fn is_test(series: &SeriesId) -> bool; // fnv1a-64(series.0) % 5 == 0
 **Tests:** serde round-trip for every type; `is_test` is stable (golden values for 5 IDs); roughly 20% of the 745 series IDs are test.
 
 ## 3. Fixtures
-Hand-check and commit **expected outputs only** (JSON of `GameRecord`/`Timeline` summaries, not raw data) in `fixtures/expected/` for:
-- one normal Bo3 (pick a Cloud9 Kia series),
-- `2885343` (two sessions; session 2 invalid),
-- one `valid: false` series.
-Expected values: draft order (20 actions per game), winner, participants with champions, number of frames, first 3 kills. The raw inputs stay in the data repo; tests load them via `STL_DATA_DIR`. **Small excerpts only, never whole files.**
+Golden summaries of three real series, used to check the Data agent's output against an independent implementation:
+- `2980509`: a Cloud9 Kia best-of-3 (LCS Split 3 2026 playoffs), all games valid,
+- `2885343`: two feed sessions; session 2 is an invalid, unfinished fragment,
+- `2754536`: a finished game that GRID marks `valid: false`.
+
+`tools/fixtures/make_expected.py` (Python, committed) reads the feeds and writes per game: 20-action draft order, winner, participants with champions, frame count, first 3 kills and final item names. Before writing it asserts every game, winner, roster and draft against `meta/games.csv` and `meta/rosters.csv`.
+
+**The fixtures are extracts of licensed data, so they are never committed.** The script writes them to `.cache/fixtures/expected/` (ignored); every developer and CI-with-data runs it locally. Tests that read them are `#[ignore]`:
+```bash
+STL_DATA_DIR=../stl-hackathon-2026-grid-starter python tools/fixtures/make_expected.py
+cargo test --workspace -- --ignored
+```
+Synthetic fixtures with invented values (hand-built `GameRecord`s in test code) are fine to commit.
 
 ## 4. `champions` (champions + items)
 Base of all champions, used to map GRID names and LCU numeric keys to `ChampionId`.
