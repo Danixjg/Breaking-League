@@ -1,0 +1,16 @@
+/* Breaking League theme tokens (from the design mockup). */
+:root {
+  --bg: #010a13;
+  --panel: #0a1428;
+  --frame: #463714;
+  --frame-strong: #785a28;
+  --gold: #c8aa6e;
+  --text: #f0e6d2;
+  --muted: #a09b8c;
+  --blue-side: #0ac8b9;
+  --red-side: #e84057;
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+body { margin: 0; }
