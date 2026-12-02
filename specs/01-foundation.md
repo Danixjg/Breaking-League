@@ -103,7 +103,7 @@ Base of all champions, used to map GRID names and LCU numeric keys to `ChampionI
   pub struct Champion { pub id: ChampionId, pub key: u32, pub name: String, pub tags: Vec<String> }
   pub struct Champions { /* ... */ }
   impl Champions {
-      pub fn load_bundled() -> Self;
+      pub fn load_bundled() -> Result<Self, ChampionsError>; // no unwrap in library code
       pub fn by_id(&self, id: &ChampionId) -> Option<&Champion>;
       pub fn by_key(&self, key: u32) -> Option<&Champion>;          // LCU
       pub fn resolve_name(&self, name: &str) -> Option<&Champion>;  // GRID
@@ -116,7 +116,7 @@ Base of all champions, used to map GRID names and LCU numeric keys to `ChampionI
 - **Icons: sprite sheets, not one file per icon.** Data Dragon packs every 48×48 icon into a few sheets, and `champion.json` / `item.json` give each icon's sheet and offset in `image { sprite, x, y, w, h }`. Checked on 16.23.1: 173 champions on 6 sheets (`champion0–5.png`, 480×144 each) and 221 Summoner's Rift items on 8 sheets (`item0–6.png` at 480×480, `item8.png` at 480×336). Use them:
   - `refresh` binary downloads the sheets from `/cdn/{v}/img/sprite/{sheet}.png` into `.cache/ddragon/{v}/sprite/` and writes nothing else. Sheets are Riot assets: never commit them (`.cache/` is already ignored); the app downloads them on first run and when the patch changes.
   - API: `Champion.icon` and `Item.icon` are `SpriteRef { sheet: String, x: u16, y: u16, w: u16, h: u16 }` straight from the JSON. `Champions::sprite_sheets() -> Vec<(String, PathBuf)>` lists the sheets for the current patch.
-  - Item filter for the library: `maps["11"] == true`, `gold.purchasable`, no `requiredChampion`, `inStore != false`, not `hideFromAll`, `gold.total > 0`.
+  - Item filter for the library: `maps["11"] == true`, `gold.purchasable`, no `requiredChampion`, `inStore != false`, not `hideFromAll`, `gold.total > 0`, **one item per name**. Data Dragon repeats names for mode and role-quest variants (e.g. Thornmail 3075 and 323075); `resolve_item_name` and the library both pick the Summoner's Rift shop item, then anything on the Rift map, then the lowest id. Role-quest rewards ("Top Lane Quest Reward", id 1221) resolve but aren't shop items.
   - Large portraits (≥ 64 px, e.g. the Builds hero) use the full square instead: `/cdn/{v}/img/champion/{id}.png` (120×120), downloaded lazily into `.cache/ddragon/{v}/champion/`. Items stay on sheets (their full images are also 64×64).
   - Minimap: `/cdn/{v}/img/map/map11.png`, same cache folder.
   - Tests: every champion and item in the vendored JSON has a `SpriteRef` inside its sheet's bounds (sheet sizes read from the PNG header in an `#[ignore]` test after `refresh`); the patch folder is versioned so two patches can coexist.
