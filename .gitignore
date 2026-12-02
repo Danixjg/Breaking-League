@@ -1,0 +1,18 @@
+# Build output and local caches
+target/
+.cache/
+node_modules/
+ui/dist/
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+
+# Videos are local only
+*.mp4
+*.mkv
+*.webm
