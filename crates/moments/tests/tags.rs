@@ -171,7 +171,8 @@ fn outnumbered_fight_skips_stale_positions() {
 // ---------- NO_SETUP_OBJECTIVE ----------
 
 fn dragon_taken_by_blue() -> Builder {
-    Builder::new(1500).event(objective(
+    // Frames every 10 s (the default `max_position_age_s`), so positions can cover a window.
+    Builder::every(1500, 10).event(objective(
         1000,
         Objective::Dragon("Infernal".into()),
         Side::Blue,
@@ -179,15 +180,24 @@ fn dragon_taken_by_blue() -> Builder {
     ))
 }
 
+/// Red seen far from the pit at each of `times`.
+fn red_far(mut b: Builder, times: &[u32]) -> Builder {
+    for t in times {
+        b = b.pos_all(*t, &RED, 3000.0, 12000.0, 0);
+    }
+    b
+}
+
+fn no_setup(tl: &Timeline) -> Option<Tag> {
+    with_ctx(tl, |ctx, cfg| {
+        tags::no_setup_objective(ctx, &obj_at(tl, 1000), cfg)
+    })
+}
+
 #[test]
 fn no_setup_when_nobody_near_the_pit() {
-    let tl = dragon_taken_by_blue()
-        .pos_all(960, &RED, 3000.0, 12000.0, 0)
-        .build();
-    let tag = with_ctx(&tl, |ctx, cfg| {
-        tags::no_setup_objective(ctx, &obj_at(&tl, 1000), cfg)
-    })
-    .expect("tag");
+    let tl = red_far(dragon_taken_by_blue(), &[970, 980, 990, 1000]).build();
+    let tag = no_setup(&tl).expect("tag");
     assert_eq!(tag.code, "NO_SETUP_OBJECTIVE");
     assert_eq!(tag.side, Side::Red);
     assert!(tag.detail.contains("3,000"), "{}", tag.detail);
@@ -195,25 +205,59 @@ fn no_setup_when_nobody_near_the_pit() {
 
 #[test]
 fn no_setup_not_when_someone_was_near() {
-    let tl = dragon_taken_by_blue()
-        .pos_all(960, &RED, 3000.0, 12000.0, 0)
-        .pos(960, "r2", 9500.0, 4500.0, 0)
+    let tl = red_far(dragon_taken_by_blue(), &[970, 980, 990, 1000])
+        .pos(990, "r2", 9500.0, 4500.0, 0)
         .build();
-    let tag = with_ctx(&tl, |ctx, cfg| {
-        tags::no_setup_objective(ctx, &obj_at(&tl, 1000), cfg)
-    });
-    assert_eq!(tag, None);
+    assert_eq!(no_setup(&tl), None);
 }
 
 #[test]
 fn no_setup_not_when_a_position_is_unknown() {
+    let four = ["r1", "r2", "r3", "r4"];
     let tl = dragon_taken_by_blue()
-        .pos_all(960, &["r1", "r2", "r3", "r4"], 3000.0, 12000.0, 0)
+        .pos_all(970, &four, 3000.0, 12000.0, 0)
+        .pos_all(980, &four, 3000.0, 12000.0, 0)
+        .pos_all(990, &four, 3000.0, 12000.0, 0)
+        .pos_all(1000, &four, 3000.0, 12000.0, 0)
         .build();
-    let tag = with_ctx(&tl, |ctx, cfg| {
-        tags::no_setup_objective(ctx, &obj_at(&tl, 1000), cfg)
-    });
-    assert_eq!(tag, None);
+    assert_eq!(no_setup(&tl), None);
+}
+
+#[test]
+fn no_setup_not_when_one_far_sighting_leaves_the_window_uncovered() {
+    // Seen far once, 40 s before the take: they could have walked to the pit since.
+    let tl = red_far(dragon_taken_by_blue(), &[960]).build();
+    assert_eq!(no_setup(&tl), None);
+}
+
+#[test]
+fn no_setup_not_when_a_gap_in_sightings_is_longer_than_the_position_age() {
+    // r3 is not seen between 970 and 1000.
+    let others = ["r1", "r2", "r4", "r5"];
+    let tl = red_far(dragon_taken_by_blue(), &[970, 1000])
+        .pos_all(980, &others, 3000.0, 12000.0, 0)
+        .pos_all(990, &others, 3000.0, 12000.0, 0)
+        .build();
+    assert_eq!(no_setup(&tl), None);
+}
+
+#[test]
+fn no_setup_ignores_a_near_sighting_replaced_before_the_window() {
+    // r2 was at the pit at 960, but seen far from 970 (the window start) on.
+    let tl = red_far(dragon_taken_by_blue(), &[970, 980, 990, 1000])
+        .pos(960, "r2", 9500.0, 4500.0, 0)
+        .build();
+    assert!(no_setup(&tl).is_some());
+}
+
+#[test]
+fn no_setup_not_when_a_near_sighting_is_still_current_at_the_window_start() {
+    // r2 at the pit at 960 and not seen again until 980: still there at 970 as far as we know.
+    let tl = red_far(dragon_taken_by_blue(), &[970, 980, 990, 1000])
+        .pos(960, "r2", 9500.0, 4500.0, 0)
+        .pos(970, "r2", 9500.0, 4500.0, 10)
+        .build();
+    assert_eq!(no_setup(&tl), None);
 }
 
 #[test]
@@ -412,9 +456,7 @@ fn late_rotation_not_when_position_unknown() {
 
 #[test]
 fn detect_attaches_tags_to_moments() {
-    let tl = dragon_taken_by_blue()
-        .pos_all(960, &RED, 3000.0, 12000.0, 0)
-        .build();
+    let tl = red_far(dragon_taken_by_blue(), &[970, 980, 990, 1000]).build();
     let m = detect(&tl, &record(), &ReviewConfig::default());
     assert_eq!(m.len(), 1);
     assert!(m[0].tags.iter().any(|t| t.code == "NO_SETUP_OBJECTIVE"));

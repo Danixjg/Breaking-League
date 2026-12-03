@@ -1,6 +1,6 @@
 //! Optional one-paragraph summary of a game's moments (feature `llm-summary`, off by default).
 //!
-//! One LLM call per game, cached by game id in `.cache/summaries/{game_id}.txt`; later calls
+//! One LLM call per game, cached by game id in `.cache/summaries/` (see [`SummaryCache::path_for`]); later calls
 //! read the cache and never call again. The crate only builds the prompt and handles the
 //! cache: the caller supplies the model through [`LlmClient`], so no HTTP client or API key
 //! lives here, and nothing else in the crate depends on this module.
@@ -52,12 +52,15 @@ impl SummaryCache {
         &self.dir
     }
 
-    /// Cache file for a game. Characters other than ASCII letters, digits, `-` and `_`
-    /// become `_`, so an id can never point outside the cache folder.
+    /// Cache file for a game: `{readable}-{hash}.txt`. In the readable part, characters
+    /// other than ASCII letters, digits, `-` and `_` become `_`, so an id can never point
+    /// outside the cache folder; the hash of the exact id keeps ids that differ only by
+    /// punctuation or case (Windows file names ignore case) in separate files.
     pub fn path_for(&self, game: &GameId) -> PathBuf {
-        let mut name: String = game
+        let readable: String = game
             .0
             .chars()
+            .take(64)
             .map(|c| {
                 if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
                     c
@@ -66,10 +69,8 @@ impl SummaryCache {
                 }
             })
             .collect();
-        if name.is_empty() {
-            name.push('_');
-        }
-        self.dir.join(format!("{name}.txt"))
+        self.dir
+            .join(format!("{readable}-{:016x}.txt", fnv1a(game.0.as_bytes())))
     }
 
     fn read(&self, game: &GameId) -> Result<Option<String>, SummaryError> {
@@ -94,6 +95,13 @@ impl SummaryCache {
         std::fs::write(&tmp, text).map_err(err)?;
         std::fs::rename(&tmp, &path).map_err(err)
     }
+}
+
+/// 64-bit FNV-1a: stable across Rust versions and platforms (unlike `DefaultHasher`).
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 fn describe(event: &GameEvent) -> String {

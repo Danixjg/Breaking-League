@@ -173,9 +173,53 @@ pub fn outnumbered_fight(ctx: &GameContext, fight: &Fight, cfg: &ReviewConfig) -
     Some(tag(OUTNUMBERED_FIGHT, loser, l_players, detail))
 }
 
+/// Where a player was relative to a point over a time window, from position sightings.
+enum Stay {
+    /// Within the radius at some point (or still there, as far as we know, at the start).
+    Near,
+    /// Provably outside the radius the whole time; the closest distance seen.
+    Far(f32),
+    /// The sightings don't cover the window.
+    Unknown,
+}
+
+/// `p`'s presence within `radius` of `at` during `[from, to]`. A sighting stands for
+/// `max_position_age_s` seconds or until the next one; every second of the window must be
+/// covered by a sighting. Sightings replaced by a later one at or before `from` are ignored.
+fn presence_over(
+    ctx: &GameContext,
+    p: &PlayerId,
+    at: Vec2,
+    radius: f32,
+    (from, to): (u32, u32),
+    cfg: &ReviewConfig,
+) -> Stay {
+    let age = cfg.max_position_age_s;
+    let seen = ctx.observations(p, from.saturating_sub(age), to);
+    let first = seen.iter().rposition(|(t, _)| *t <= from).unwrap_or(0);
+    let seen = &seen[first..];
+    if seen.iter().any(|(_, pos)| distance(*pos, at) <= radius) {
+        return Stay::Near;
+    }
+    let covered = match (seen.first(), seen.last()) {
+        (Some((t0, _)), Some((tn, _))) => {
+            *t0 <= from && to - tn <= age && seen.windows(2).all(|w| w[1].0 - w[0].0 <= age)
+        }
+        _ => false,
+    };
+    if !covered {
+        return Stay::Unknown;
+    }
+    seen.iter()
+        .map(|(_, pos)| distance(*pos, at))
+        .min_by(f32::total_cmp)
+        .map_or(Stay::Unknown, Stay::Far)
+}
+
 /// NO_SETUP_OBJECTIVE: an epic monster was taken and no player of the losing team was
 /// within `setup_radius` of the pit in the `setup_window_s` before.
-/// Every loser must be provably far (seen far, or dead at the take) for it to fire.
+/// Every loser must be provably far for the whole window (sightings covering it), or dead at
+/// the take, for it to fire.
 pub fn no_setup_objective(
     ctx: &GameContext,
     obj: &ObjectiveTaken,
@@ -186,34 +230,20 @@ pub fn no_setup_objective(
     }
     let pit = obj.at?;
     let losers = obj.side.opponent();
-    let from = obj
-        .t
-        .saturating_sub(cfg.setup_window_s + cfg.max_position_age_s);
+    let window = (obj.t.saturating_sub(cfg.setup_window_s), obj.t);
     let mut dead = 0;
     let mut nearest: Option<(f32, &PlayerId)> = None;
     for p in ctx.team(losers) {
-        let seen = ctx.observations(p, from, obj.t);
-        if seen
-            .iter()
-            .any(|(_, pos)| distance(*pos, pit) <= cfg.setup_radius)
-        {
-            return None;
-        }
-        if let Some(d) = seen
-            .iter()
-            .map(|(_, pos)| distance(*pos, pit))
-            .min_by(f32::total_cmp)
-        {
-            if nearest.is_none_or(|(n, _)| d < n) {
-                nearest = Some((d, p));
+        match presence_over(ctx, p, pit, cfg.setup_radius, window, cfg) {
+            Stay::Near => return None,
+            Stay::Far(d) => {
+                if nearest.is_none_or(|(n, _)| d < n) {
+                    nearest = Some((d, p));
+                }
             }
-            continue;
+            Stay::Unknown if ctx.life_at(p, obj.t, cfg) == Life::Dead => dead += 1,
+            Stay::Unknown => return None,
         }
-        if ctx.life_at(p, obj.t, cfg) == Life::Dead {
-            dead += 1;
-            continue;
-        }
-        return None;
     }
     let nearest_note = nearest
         .map(|(d, p)| {

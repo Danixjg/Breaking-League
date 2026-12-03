@@ -101,9 +101,14 @@ pub struct Builder {
 impl Builder {
     /// Frames at 0, 60, .. up to and including `end_t`.
     pub fn new(end_t: u32) -> Self {
-        let frames = (0..=end_t / 60)
+        Builder::every(end_t, 60)
+    }
+
+    /// Frames at 0, `step`, 2 * `step`, .. up to and including `end_t`.
+    pub fn every(end_t: u32, step: u32) -> Self {
+        let frames = (0..=end_t / step)
             .map(|i| Frame {
-                t: i * 60,
+                t: i * step,
                 players: BLUE
                     .iter()
                     .chain(RED.iter())

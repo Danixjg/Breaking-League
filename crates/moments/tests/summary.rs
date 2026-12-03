@@ -160,3 +160,30 @@ fn default_cache_is_dot_cache_summaries() {
     let c = SummaryCache::default();
     assert!(c.dir().ends_with(PathBuf::from(".cache").join("summaries")));
 }
+
+#[test]
+fn ids_differing_only_by_punctuation_get_their_own_cache_files() {
+    let cache = temp_cache("collide");
+    let a = cache.path_for(&GameId("g:1".into()));
+    let b = cache.path_for(&GameId("g_1".into()));
+    let c = cache.path_for(&GameId("g/1".into()));
+    assert_ne!(a, b);
+    assert_ne!(a, c);
+    assert_ne!(b, c);
+    assert_eq!(a, cache.path_for(&GameId("g:1".into())), "stable");
+
+    // And end to end: the second game makes its own call.
+    let mut other = moments();
+    for m in &mut other {
+        m.game.game_id = GameId("g:test".into());
+    }
+    let client = Fake::ok();
+    summarise(&moments(), &client, &cache).unwrap();
+    let mut renamed = moments();
+    for m in &mut renamed {
+        m.game.game_id = GameId("g_test".into());
+    }
+    summarise(&renamed, &client, &cache).unwrap();
+    summarise(&other, &client, &cache).unwrap();
+    assert_eq!(client.calls.get(), 3);
+}
