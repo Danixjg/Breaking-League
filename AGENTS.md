@@ -16,6 +16,7 @@ git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
 
 ## Rules (all agents)
 - **Never commit GRID data or anything derived from it** (`.zst`, `.jsonl`, `meta/` copies, extracts, trained models, caches), and never commit video files. Data lives in a sibling clone of Cloud9's repo; read it via `STL_DATA_DIR` (default `../stl-hackathon-2026-grid-starter`). Derived output goes in `target/` or `.cache/` (both ignored). Check `git diff --cached --name-only` before every commit; never `git add -A`.
+- **Test data:** synthetic fixtures with invented values can be committed. Anything derived from GRID (golden summaries, labels, excerpts) lives in `.cache/` and is never committed; tests that need it are `#[ignore]` and run locally.
 - **TDD.** Write the failing test first, then the code. No PR without tests.
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `npm --prefix ui test` must pass. The project opens and builds in RustRover (`cargo tauri dev`).
 - No `unwrap()`/`expect()` in library code; use `thiserror` errors. Binaries may use `anyhow`.

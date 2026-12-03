@@ -16,3 +16,6 @@ stl-hackathon-2026-grid-starter/
 *.mp4
 *.mkv
 *.webm
+
+# Tauri generated schemas
+crates/app/gen/

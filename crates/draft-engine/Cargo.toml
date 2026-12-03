@@ -1,0 +1,13 @@
+[package]
+name = "draft-engine"
+description = "Bans, picks and pick-order suggestions (Draft agent, specs/03-draft.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+
+[lints]
+workspace = true

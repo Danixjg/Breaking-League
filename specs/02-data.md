@@ -25,7 +25,7 @@
 8. **`GridSource`** implementing `MatchSource`; plus `GridSource::series(&SeriesId)` and an index from `series.csv`.
 
 ## Tests (write first)
-- Fixture series: exact 20-action draft order per game, winner, participants and champions, frame count, first 3 kills (match `fixtures/expected`).
+- Fixture series: exact 20-action draft order per game, winner, participants and champions, frame count, first 3 kills (match `.cache/fixtures/expected/`, generated locally by `tools/fixtures/make_expected.py`; `#[ignore]` test).
 - `2885343` yields two sessions; only session 1 is valid and contains the 2–0.
 - A rolled-back game (`series-!started-game`) doesn't appear in output.
 - Property test: frame `t` values strictly increase by 60; at most 10 players per frame; positions inside `map.bounds`.

@@ -33,7 +33,7 @@ A moment is created for:
 Distances use frame positions; if `position_age_s > 10`, skip the rule for that player (don't guess). Each tag fills `detail` with the numbers that triggered it ("Baron taken 18 s after jungler died, 3 of 5 alive").
 
 ## Quality bar
-- Hand-label ~50 moments across 3 games (save as `fixtures/expected/moments_labels.json`: game id, t, expected tags; **no raw data**).
+- Hand-label ~50 moments across 3 games (save as `.cache/fixtures/moments_labels.json`: game id, t, expected tags). The labels point into licensed games, so they stay local and the precision test is `#[ignore]`.
 - `#[ignore]` test reports precision per tag. Target ≥ 0.8 precision overall; drop or fix any tag below 0.6.
 
 ## Tests (write first)

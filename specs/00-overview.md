@@ -13,7 +13,7 @@ Hackathon build uses GRID pro data (LCK/LEC/LTA/LCS 2025–26). Post-hackathon, 
 
 | # | Agent | Owns | Spec |
 |---|---|---|---|
-| 1 | Foundation | `crates/core-model`, `crates/champions`, workspace, CI, `fixtures/` | 01-foundation.md |
+| 1 | Foundation | `crates/core-model`, `crates/champions`, workspace, CI, `tools/fixtures/` | 01-foundation.md |
 | 2 | Data | `crates/grid-adapter` | 02-data.md |
 | 3 | Draft | `crates/draft-engine`, `crates/itemization` | 03-draft.md |
 | 4 | Review | `crates/moments` | 04-review.md |
@@ -30,7 +30,7 @@ core-model ─┬─ champions ────────────────�
             ├─ video ────────────────────────────┤
             └─ lcu-client ───────────────────────┘
 ```
-Every crate depends on `core-model`, never on a sibling's internals. Until `grid-adapter` is ready, Draft/Review/Predict build against the hand-written fixtures from Foundation.
+Every crate depends on `core-model`, never on a sibling's internals. Until `grid-adapter` is ready, Draft/Review/Predict build against synthetic test data in their own tests (invented values, safe to commit) and the golden fixtures each developer generates locally with `tools/fixtures/make_expected.py` (GRID extracts: `.cache/`, never committed).
 
 ## Data
 Read from a local clone of `cloud9esports/stl-hackathon-2026-grid-starter` (sparse checkout `lol meta`, see AGENTS.md) at `STL_DATA_DIR`, default `../stl-hackathon-2026-grid-starter`. The App's Settings screen can change the path. `meta/*.csv` include VALORANT rows: always filter `title == "lol"`. Nothing from it is ever committed here.

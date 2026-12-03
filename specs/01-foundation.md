@@ -1,6 +1,6 @@
 # 01 — Foundation agent
 
-**Owns:** workspace root, CI, `crates/core-model`, `crates/champions`, `fixtures/`.
+**Owns:** workspace root, CI, `crates/core-model`, `crates/champions`, `tools/fixtures/`.
 Ship `core-model` and fixtures before anything else; every other agent depends on them. Once they're frozen you are the contract keeper: review every `contract` PR.
 
 ## 1. Workspace + CI
@@ -68,7 +68,7 @@ pub struct Timeline { pub game: GameRef, pub frames: Vec<Frame> /* every 60 s fr
 pub enum MacroAction { Farm, Objective, Fight, Poke, Rotate, Vision }
 pub struct Moment { pub game: GameRef, pub t: u32, pub window: (u32, u32),
                     pub trigger: GameEvent, pub tags: Vec<Tag>, pub focus: Vec<PlayerId> }
-pub struct Tag { pub code: &'static str /* e.g. "DIED_BEFORE_OBJECTIVE" */,
+pub struct Tag { pub code: String /* e.g. "DIED_BEFORE_OBJECTIVE" */,
                  pub side: Side, pub players: Vec<PlayerId>, pub detail: String }
 pub struct Prediction { pub player: PlayerId, pub t: u32,
                         pub probs: Vec<(MacroAction, f32)>, pub target: Option<Vec2> }
@@ -83,16 +83,24 @@ pub trait MatchSource {
 // split.rs
 pub fn is_test(series: &SeriesId) -> bool; // fnv1a-64(series.0) % 5 == 0
 ```
-(`Tag::code` may become `String` if serde makes `&'static str` awkward; decide before freezing.)
+(`Tag::code` is a `String`: `&'static str` can't be deserialized. Decided when `core-model` was frozen.)
 
 **Tests:** serde round-trip for every type; `is_test` is stable (golden values for 5 IDs); roughly 20% of the 745 series IDs are test.
 
 ## 3. Fixtures
-Hand-check and commit **expected outputs only** (JSON of `GameRecord`/`Timeline` summaries, not raw data) in `fixtures/expected/` for:
-- one normal Bo3 (pick a Cloud9 Kia series),
-- `2885343` (two sessions; session 2 invalid),
-- one `valid: false` series.
-Expected values: draft order (20 actions per game), winner, participants with champions, number of frames, first 3 kills. The raw inputs stay in the data repo; tests load them via `STL_DATA_DIR`. **Small excerpts only, never whole files.**
+Golden summaries of three real series, used to check the Data agent's output against an independent implementation:
+- `2980509`: a Cloud9 Kia best-of-3 (LCS Split 3 2026 playoffs), all games valid,
+- `2885343`: two feed sessions; session 2 is an invalid, unfinished fragment,
+- `2754536`: a finished game that GRID marks `valid: false`.
+
+`tools/fixtures/make_expected.py` (Python, committed) reads the feeds and writes per game: 20-action draft order, winner, participants with champions, frame count, first 3 kills and final item names. Before writing it asserts every game, winner, roster and draft against `meta/games.csv` and `meta/rosters.csv`.
+
+**The fixtures are extracts of licensed data, so they are never committed.** The script writes them to `.cache/fixtures/expected/` (ignored); every developer and CI-with-data runs it locally. Tests that read them are `#[ignore]`:
+```bash
+STL_DATA_DIR=../stl-hackathon-2026-grid-starter python tools/fixtures/make_expected.py
+cargo test --workspace -- --ignored
+```
+Synthetic fixtures with invented values (hand-built `GameRecord`s in test code) are fine to commit.
 
 ## 4. `champions` (champions + items)
 Base of all champions, used to map GRID names and LCU numeric keys to `ChampionId`.
@@ -103,7 +111,7 @@ Base of all champions, used to map GRID names and LCU numeric keys to `ChampionI
   pub struct Champion { pub id: ChampionId, pub key: u32, pub name: String, pub tags: Vec<String> }
   pub struct Champions { /* ... */ }
   impl Champions {
-      pub fn load_bundled() -> Self;
+      pub fn load_bundled() -> Result<Self, ChampionsError>; // no unwrap in library code
       pub fn by_id(&self, id: &ChampionId) -> Option<&Champion>;
       pub fn by_key(&self, key: u32) -> Option<&Champion>;          // LCU
       pub fn resolve_name(&self, name: &str) -> Option<&Champion>;  // GRID
@@ -116,7 +124,7 @@ Base of all champions, used to map GRID names and LCU numeric keys to `ChampionI
 - **Icons: sprite sheets, not one file per icon.** Data Dragon packs every 48×48 icon into a few sheets, and `champion.json` / `item.json` give each icon's sheet and offset in `image { sprite, x, y, w, h }`. Checked on 16.23.1: 173 champions on 6 sheets (`champion0–5.png`, 480×144 each) and 221 Summoner's Rift items on 8 sheets (`item0–6.png` at 480×480, `item8.png` at 480×336). Use them:
   - `refresh` binary downloads the sheets from `/cdn/{v}/img/sprite/{sheet}.png` into `.cache/ddragon/{v}/sprite/` and writes nothing else. Sheets are Riot assets: never commit them (`.cache/` is already ignored); the app downloads them on first run and when the patch changes.
   - API: `Champion.icon` and `Item.icon` are `SpriteRef { sheet: String, x: u16, y: u16, w: u16, h: u16 }` straight from the JSON. `Champions::sprite_sheets() -> Vec<(String, PathBuf)>` lists the sheets for the current patch.
-  - Item filter for the library: `maps["11"] == true`, `gold.purchasable`, no `requiredChampion`, `inStore != false`, not `hideFromAll`, `gold.total > 0`.
+  - Item filter for the library: `maps["11"] == true`, `gold.purchasable`, no `requiredChampion`, `inStore != false`, not `hideFromAll`, `gold.total > 0`, **one item per name**. Data Dragon repeats names for mode and role-quest variants (e.g. Thornmail 3075 and 323075); `resolve_item_name` and the library both pick the Summoner's Rift shop item, then anything on the Rift map, then the lowest id. Role-quest rewards ("Top Lane Quest Reward", id 1221) resolve but aren't shop items.
   - Large portraits (≥ 64 px, e.g. the Builds hero) use the full square instead: `/cdn/{v}/img/champion/{id}.png` (120×120), downloaded lazily into `.cache/ddragon/{v}/champion/`. Items stay on sheets (their full images are also 64×64).
   - Minimap: `/cdn/{v}/img/map/map11.png`, same cache folder.
   - Tests: every champion and item in the vendored JSON has a `SpriteRef` inside its sheet's bounds (sheet sizes read from the PNG header in an `#[ignore]` test after `refresh`); the patch folder is versioned so two patches can coexist.
