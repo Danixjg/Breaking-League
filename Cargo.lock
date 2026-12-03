@@ -59,6 +59,7 @@ version = "0.1.0"
 dependencies = [
  "champions",
  "core-model",
+ "lcu-client",
  "serde",
  "serde_json",
  "specta",
@@ -1866,7 +1867,12 @@ dependencies = [
 name = "lcu-client"
 version = "0.1.0"
 dependencies = [
+ "champions",
  "core-model",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]

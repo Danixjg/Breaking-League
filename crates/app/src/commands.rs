@@ -130,3 +130,33 @@ pub fn draft_set_player(
     state.with_sandbox(|s| s.set_player(&champions, pick_slot, role, pool))??;
     sandbox_view(&state, None)
 }
+
+/// League client connection status (Live mode).
+#[tauri::command]
+#[specta::specta]
+pub fn lcu_status(state: State<'_, AppState>) -> Result<crate::live::LcuStatus, String> {
+    Ok(state.live()?.0)
+}
+
+/// The live champ select with suggestions, or `None` outside champ select.
+/// Read-only: Live mode never sends anything to the League client.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_live(
+    state: State<'_, AppState>,
+    role: Option<Role>,
+) -> Result<Option<DraftView>, String> {
+    let Some(live) = state.live()?.1 else {
+        return Ok(None);
+    };
+    let champions = state.champions()?;
+    let model = state.draft_model()?;
+    Ok(Some(draft_view(
+        &crate::live::live_state(&live),
+        &model,
+        &champions,
+        DraftSource::Live,
+        role,
+        engines::DRAFT_IS_STUB,
+    )))
+}

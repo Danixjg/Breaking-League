@@ -11,6 +11,7 @@ pub mod draft_view;
 pub mod engines;
 pub mod icons;
 pub mod library;
+pub mod live;
 pub mod paths;
 pub mod sandbox;
 mod state;
@@ -63,8 +64,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_undo,
             commands::draft_reset,
             commands::draft_set_player,
+            commands::lcu_status,
+            commands::draft_live,
         ])
-        .events(tauri_specta::collect_events![state::SheetsReady])
+        .events(tauri_specta::collect_events![
+            state::SheetsReady,
+            state::LiveDraftChanged
+        ])
 }
 
 /// The TypeScript exporter configured like the committed `bindings.ts`.

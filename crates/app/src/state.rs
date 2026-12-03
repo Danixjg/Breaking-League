@@ -1,9 +1,11 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
 use crate::engines::draft::DraftModel;
+use crate::live::LcuStatus;
 use crate::sandbox::Sandbox;
 use crate::{ddragon, paths};
 use champions::Champions;
+use lcu_client::{LcuClient, LiveDraft};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -18,11 +20,19 @@ pub struct SheetsReady {
     pub errors: Vec<String>,
 }
 
+/// Sent when the League client status or its champ select changes; the Draft
+/// screen's Live mode reloads `draft_live`.
+#[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
+pub struct LiveDraftChanged {
+    pub status: LcuStatus,
+}
+
 pub struct AppState {
     champions: RwLock<Arc<Champions>>,
     paths: RwLock<paths::ResolvedPaths>,
     draft_model: RwLock<Arc<DraftModel>>,
     sandbox: Mutex<Sandbox>,
+    live: Mutex<(LcuStatus, Option<LiveDraft>)>,
 }
 
 impl AppState {
@@ -33,6 +43,7 @@ impl AppState {
             paths: RwLock::new(paths),
             draft_model: RwLock::new(Arc::new(model)),
             sandbox: Mutex::new(Sandbox::default()),
+            live: Mutex::new((LcuStatus::not_running(), None)),
         }
     }
 
@@ -60,6 +71,26 @@ impl AppState {
             .read()
             .map(|m| Arc::clone(&m))
             .map_err(|_| "draft model lock poisoned".to_string())
+    }
+
+    /// Latest League client status and champ select (updated by the poller).
+    pub fn live(&self) -> Result<(LcuStatus, Option<LiveDraft>), String> {
+        self.live
+            .lock()
+            .map(|l| l.clone())
+            .map_err(|_| "live lock poisoned".to_string())
+    }
+
+    /// Store a poll result; true when it differs from the previous one.
+    pub fn set_live(&self, status: LcuStatus, draft: Option<LiveDraft>) -> Result<bool, String> {
+        let mut guard = self
+            .live
+            .lock()
+            .map_err(|_| "live lock poisoned".to_string())?;
+        let next = (status, draft);
+        let changed = *guard != next;
+        *guard = next;
+        Ok(changed)
     }
 
     /// Run `f` on the sandbox while holding its lock.
@@ -125,6 +156,35 @@ pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cach
     });
 }
 
+/// Poll the League client once a second (GET only) and notify the UI on change.
+/// Reconnects when the client restarts (new lockfile, new port and password).
+pub fn poll_league_client(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut client: Option<LcuClient> = None;
+        loop {
+            if client.is_none() {
+                client = LcuClient::connect().ok();
+            }
+            let state = app.state::<AppState>();
+            let result = match (&client, state.champions()) {
+                (Some(c), Ok(base)) => c.session(|key| base.by_key(key).map(|ch| ch.id.clone())),
+                _ => Err(lcu_client::LcuError::NotRunning),
+            };
+            if result.is_err() {
+                client = None;
+            }
+            let status = LcuStatus::from_poll(&result);
+            let draft = result.ok().flatten();
+            if let Ok(true) = state.set_live(status.clone(), draft) {
+                if let Err(e) = (LiveDraftChanged { status }).emit(&app) {
+                    eprintln!("could not notify the UI: {e}");
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
+
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let resolved = paths::resolve(&path_inputs(app));
     let base = Champions::load_bundled()?;
@@ -135,6 +195,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let handle = app.handle().clone();
     allow_assets(&handle, &cache_dir)?;
-    download_missing_assets(handle, champions, cache_dir);
+    download_missing_assets(handle.clone(), champions, cache_dir);
+    poll_league_client(handle);
     Ok(())
 }

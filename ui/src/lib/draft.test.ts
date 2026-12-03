@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryChampion, SideView } from './bindings'
-import { parsePool, poolText, takenChampions } from './draft'
+import { liveBanner, parsePool, poolText, takenChampions } from './draft'
 
 const champs: LibraryChampion[] = [
   { id: 'Ahri', name: 'Ahri', tags: [], roles: [] },
@@ -40,5 +40,22 @@ describe('takenChampions', () => {
     })
     const taken = takenChampions(side(['Ahri', null], [null]), side([], ['KSante']))
     expect([...taken].sort()).toEqual(['Ahri', 'KSante'])
+  })
+})
+
+describe('liveBanner', () => {
+  it('shows the client status until champ select starts', () => {
+    expect(liveBanner({ state: 'NotRunning', message: 'League client not found.' }, false)).toEqual({
+      tone: 'muted',
+      text: 'League client not found.',
+    })
+    expect(liveBanner({ state: 'Idle', message: 'Waiting.' }, false).tone).toBe('muted')
+    expect(liveBanner({ state: 'Error', message: 'HTTP 500' }, false)).toEqual({ tone: 'error', text: 'HTTP 500' })
+  })
+  it('says the view is read-only once champ select is shown', () => {
+    expect(liveBanner({ state: 'InChampSelect', message: 'In champ select.' }, true)).toEqual({
+      tone: 'ok',
+      text: 'Live from the League client (read-only).',
+    })
   })
 })

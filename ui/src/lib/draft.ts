@@ -1,5 +1,5 @@
 // Pure helpers for the Draft screen.
-import type { LibraryChampion, SideView } from './bindings'
+import type { LcuStatus, LibraryChampion, SideView } from './bindings'
 import { normalise } from './libraryFilter'
 
 /** "K'Sante, wukong" → champion ids; names that don't resolve are reported. */
@@ -33,4 +33,10 @@ export function takenChampions(blue: SideView, red: SideView): Set<string> {
   for (const side of [blue, red])
     for (const slot of [...side.bans, ...side.picks]) if (slot.champion) out.add(slot.champion)
   return out
+}
+
+/** The one-line banner above Live mode. */
+export function liveBanner(status: LcuStatus, hasView: boolean): { tone: 'ok' | 'muted' | 'error'; text: string } {
+  if (hasView) return { tone: 'ok', text: 'Live from the League client (read-only).' }
+  return { tone: status.state === 'Error' ? 'error' : 'muted', text: status.message }
 }

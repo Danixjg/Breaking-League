@@ -30,10 +30,18 @@ export const commands = {
 	draftReset: (format: DraftFormat, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { format, ourSide }, options),
 	/**  Set one of our players' role and champion pool (empty pool = anything). */
 	draftSetPlayer: (pickSlot: number, role: Role, pool: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_player", { pickSlot, role, pool }, options),
+	/**  League client connection status (Live mode). */
+	lcuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<LcuStatus>("lcu_status", undefined, options),
+	/**
+	 *  The live champ select with suggestions, or `None` outside champ select.
+	 *  Read-only: Live mode never sends anything to the League client.
+	 */
+	draftLive: (role: Role | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView | null>("draft_live", { role }, options),
 };
 
 /** Events */
 export const events = {
+	liveDraftChanged: makeEvent<LiveDraftChanged, LiveDraftChanged>("live-draft-changed"),
 	sheetsReady: makeEvent<SheetsReady, SheetsReady>("sheets-ready"),
 };
 
@@ -99,6 +107,21 @@ export type IconSheets = {
 /**  Display groups, in the order the library shows them. */
 export type ItemGroup = "Finished" | "Boots" | "Component" | "Starter";
 
+/**  Connection to the League client, as the Draft screen's Live mode shows it. */
+export type LcuState = 
+/**  No lockfile: the client isn't running (or is installed somewhere else). */
+"NotRunning" | 
+/**  Connected; not in champ select. */
+"Idle" | "InChampSelect" | 
+/**  Connected but a request failed; retried every poll. */
+"Error";
+
+export type LcuStatus = {
+	state: LcuState,
+	/**  One line for the UI. */
+	message: string,
+};
+
 export type Library = {
 	version: string,
 	champions: LibraryChampion[],
@@ -123,6 +146,14 @@ export type LibraryItem = {
 	name: string,
 	gold: number,
 	group: ItemGroup,
+};
+
+/**
+ *  Sent when the League client status or its champ select changes; the Draft
+ *  screen's Live mode reloads `draft_live`.
+ */
+export type LiveDraftChanged = {
+	status: LcuStatus,
 };
 
 export type PlanRow = {

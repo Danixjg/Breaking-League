@@ -1,8 +1,9 @@
 <!-- Draft: two team columns, suggestions with evidence, pick order. Sandbox mode lets
      you click picks/bans, undo, reset, switch format and set players' roles/pools. -->
 <script lang="ts">
-  import { commands, type DraftFormat, type DraftView, type Library, type Role, type Side } from '../lib/bindings'
-  import { takenChampions } from '../lib/draft'
+  import { onDestroy } from 'svelte'
+  import { commands, events, type DraftFormat, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
+  import { liveBanner, takenChampions } from '../lib/draft'
   import { loadLibrary } from '../lib/libraryStore'
   import ChampionGrid from './draft/ChampionGrid.svelte'
   import PickOrder from './draft/PickOrder.svelte'
@@ -28,10 +29,29 @@
   }
 
   run(commands.draftSuggest(null))
+
+  // Live mode: read-only view of the League client's champ select, refreshed
+  // whenever the backend poller reports a change.
+  let liveView = $state<DraftView | null>(null)
+  let lcu = $state<LcuStatus>({ state: 'NotRunning', message: 'Looking for the League client…' })
+  async function refreshLive() {
+    try {
+      lcu = await commands.lcuStatus()
+      liveView = await commands.draftLive(null)
+    } catch (e) {
+      lcu = { state: 'Error', message: String(e) }
+    }
+  }
+  refreshLive()
+  const unlisten = events.liveDraftChanged.listen(() => refreshLive())
+  onDestroy(() => void unlisten.then((f) => f()))
+  const banner = $derived(liveBanner(lcu, liveView !== null))
   loadLibrary().then((l) => (lib = l))
 
   const rankedBans = $derived(view?.format === 'RankedSolo' && view.turn?.kind === 'Ban')
-  const taken = $derived(view ? takenChampions(view.blue, view.red) : new Set<string>())
+  const shown = $derived(mode === 'live' ? liveView : view)
+  const sandbox = $derived(mode === 'sandbox')
+  const taken = $derived(shown ? takenChampions(shown.blue, shown.red) : new Set<string>())
 
   function add(champion: string) {
     run(commands.draftApply(champion, rankedBans ? banSide : null))
@@ -75,14 +95,13 @@
   {#if error}<p class="error">{error}</p>{/if}
 
   {#if mode === 'live'}
-    <div class="panel">
-      <h2>Live champ select</h2>
-      <p class="muted">Reading the League client arrives with the lcu-client crate. Use Sandbox meanwhile.</p>
-    </div>
-  {:else if view}
-    <div class="turn {view.turn?.side.toLowerCase() ?? ''}">
-      {view.turn?.text ?? 'Draft complete'}
-      {#if rankedBans}
+    <p class="banner {banner.tone}" role="status">{banner.text}</p>
+  {/if}
+
+  {#if shown}
+    <div class="turn {shown.turn?.side.toLowerCase() ?? ''}">
+      {shown.turn?.text ?? 'Draft complete'}
+      {#if sandbox && rankedBans}
         <span class="ban-for" role="group" aria-label="Ban for">
           Ban for
           <button class="chip" aria-pressed={banSide === 'Blue'} onclick={() => (banSide = 'Blue')}>Blue</button>
@@ -91,22 +110,22 @@
       {/if}
     </div>
     <div class="board">
-      <TeamColumn team={view.blue} />
+      <TeamColumn team={shown.blue} />
       <div class="center">
-        <Suggestions {view} onpick={view.complete ? undefined : add} />
-        {#if lib && !view.complete}
+        <Suggestions view={shown} onpick={sandbox && !shown.complete ? add : undefined} />
+        {#if sandbox && lib && !shown.complete}
           <div class="panel">
             <ChampionGrid champions={lib.champions} {taken} onpick={add} />
           </div>
         {/if}
       </div>
-      <TeamColumn team={view.red} />
+      <TeamColumn team={shown.red} />
     </div>
     <div class="lower">
-      <PickOrder {view} />
-      {#if lib}<Players players={view.players} champions={lib.champions} onchange={setPlayer} />{/if}
+      <PickOrder view={shown} />
+      {#if sandbox && lib}<Players players={shown.players} champions={lib.champions} onchange={setPlayer} />{/if}
     </div>
-  {:else}
+  {:else if sandbox}
     <p class="muted">Loading…</p>
   {/if}
 </section>
@@ -118,6 +137,9 @@
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
   .error { color: var(--red-side); margin: 0; }
+  .banner { margin: 0; font-size: 13px; color: var(--muted); }
+  .banner.ok { color: var(--gold); }
+  .banner.error { color: var(--red-side); }
   .turn {
     display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px;
     font-family: var(--heading-font); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
