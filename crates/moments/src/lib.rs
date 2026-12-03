@@ -7,6 +7,8 @@
 pub mod config;
 pub mod context;
 pub mod precision;
+#[cfg(feature = "llm-summary")]
+pub mod summary;
 pub mod tags;
 pub mod triggers;
 
