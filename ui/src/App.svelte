@@ -1,12 +1,8 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import { describe, RIOT_NOTICE, type AppInfo } from './lib/appInfo'
-  import VideoLab from './lib/video/VideoLab.svelte'
 
   let status = $state('Starting…')
-  // Video agent's dev harness; the Review screen will embed <VideoLesson> instead.
-  let hash = $state(location.hash)
-  window.addEventListener('hashchange', () => (hash = location.hash))
 
   invoke<AppInfo>('app_info')
     .then((info) => (status = describe(info)))
@@ -18,11 +14,7 @@
   <span class="status">{status}</span>
 </header>
 <main>
-  {#if hash === '#/video-lab'}
-    <VideoLab />
-  {:else}
-    <p>Foundation scaffold. Screens (Draft, Builds, Scout, Review, Lessons, Champions) arrive with the App agent.</p>
-  {/if}
+  <p>Foundation scaffold. Screens (Draft, Builds, Scout, Review, Lessons, Champions) arrive with the App agent.</p>
 </main>
 <footer>{RIOT_NOTICE}</footer>
 

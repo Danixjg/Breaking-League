@@ -36,26 +36,7 @@ mod commands {
 /// Start the desktop app.
 pub fn run() {
     let result = tauri::Builder::default()
-        // Video agent: file dialog for recordings, sync store in the app data dir.
-        .plugin(tauri_plugin_dialog::init())
-        .setup(|app| Ok(video::commands::manage(app)?))
-        .invoke_handler(tauri::generate_handler![
-            commands::app_info,
-            video::commands::video_pick,
-            video::commands::sync_state,
-            video::commands::sync_add_anchor,
-            video::commands::sync_remove_anchor,
-            video::commands::sync_set_minimap,
-            video::commands::sync_game_to_video,
-            video::commands::sync_video_to_game,
-            video::commands::sync_candidates,
-            video::commands::overlay_norm_rect,
-            video::commands::overlay_layout,
-            video::commands::overlay_card_position,
-            lesson::commands::lesson_new_run,
-            lesson::commands::lesson_apply,
-            lesson::commands::lesson_score,
-        ])
+        .invoke_handler(tauri::generate_handler![commands::app_info])
         .run(tauri::generate_context!());
     if let Err(err) = result {
         eprintln!("Breaking League failed to start: {err}");
