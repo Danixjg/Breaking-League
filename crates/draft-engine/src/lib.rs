@@ -19,3 +19,6 @@ pub use plan::{PickPlan, PlannedPick};
 mod metrics;
 
 pub use metrics::{is_test_draft, DraftMetrics, HitRate};
+mod store;
+
+pub use store::{ModelError, DRAFT_MODEL_FILE, MODEL_FORMAT};

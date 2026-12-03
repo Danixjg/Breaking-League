@@ -17,3 +17,6 @@ pub use profile::{
 mod metrics;
 
 pub use metrics::{is_test_game, ItemMetrics};
+mod store;
+
+pub use store::{ModelError, ITEM_MODEL_FILE, MODEL_FORMAT};

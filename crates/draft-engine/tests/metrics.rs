@@ -1,5 +1,6 @@
 //! Held-out draft metrics on GRID data. Needs the data clone (STL_DATA_DIR);
-//! writes `.cache/metrics/draft.json`. Run in release:
+//! writes `.cache/metrics/draft.json` and the model the App loads to
+//! `.cache/models/draft.json`. Run in release:
 //! `cargo test -p draft-engine --release --test metrics -- --ignored --nocapture`
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -8,7 +9,7 @@ mod grid_lite;
 
 use champions::Champions;
 use core_model::GameRecord;
-use draft_engine::{is_test_draft, DraftModel};
+use draft_engine::{is_test_draft, DraftModel, DRAFT_MODEL_FILE};
 use std::path::PathBuf;
 
 #[test]
@@ -46,6 +47,7 @@ fn draft_top5_beats_global_presence_on_held_out_series() {
         serde_json::to_string_pretty(&report).unwrap(),
     )
     .unwrap();
+    model.save(&out.join("..").join(DRAFT_MODEL_FILE)).unwrap();
     assert!(test.ban_model.rate() > test.ban_baseline.rate());
     assert!(test.pick_model.rate() > test.pick_baseline.rate());
 }
