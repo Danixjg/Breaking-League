@@ -7,8 +7,8 @@ mod model;
 mod profile;
 
 pub use model::{
-    is_training_game, BuildPlan, ItemModel, ItemPick, ItemReason, PlanNote, ProExample, CORE_SIZE,
-    MIN_BUCKET_SAMPLE, MIN_LANE_SAMPLE, MIN_LIFT, MIN_SITUATIONAL_RATE, SITUATIONAL_MAX,
+    is_training_game, BuildPlan, ItemModel, ItemParams, ItemPick, ItemReason, PlanNote, ProExample,
+    CORE_SIZE, MIN_BUCKET_SAMPLE, MIN_LANE_SAMPLE, MIN_LIFT, MIN_SITUATIONAL_RATE, SITUATIONAL_MAX,
 };
 pub use profile::{
     damage_class, damage_profile, Bucket, ChampionTags, DamageClass, DamageProfile, DamageTable,

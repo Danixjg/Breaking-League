@@ -16,6 +16,8 @@ toml = { version = "1", default-features = false, features = ["std", "parse", "s
 
 [dev-dependencies]
 serde_json.workspace = true
+# Test-only stopgap GRID reader (draft-engine/tests/support/grid_lite.rs) until grid-adapter lands.
+ruzstd = "0.9"
 
 [lints]
 workspace = true

@@ -20,6 +20,31 @@ pub const MIN_SITUATIONAL_RATE: f32 = 0.15;
 pub const CORE_SIZE: usize = 3;
 pub const SITUATIONAL_MAX: usize = 3;
 
+/// Tunable knobs of `plan`. Defaults are the spec's v1 values plus the
+/// shrinkage fitted on a validation split of training series (the held-out
+/// metric was tuned with `situational_max = 1`; the UI shows up to 3).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct ItemParams {
+    /// Pseudo-count pulling situational rates towards the overall rate.
+    pub shrink: f32,
+    pub core_size: usize,
+    pub situational_max: usize,
+    pub min_lift: f32,
+    pub min_rate: f32,
+}
+
+impl Default for ItemParams {
+    fn default() -> Self {
+        ItemParams {
+            shrink: 100.0,
+            core_size: CORE_SIZE,
+            situational_max: SITUATIONAL_MAX,
+            min_lift: MIN_LIFT,
+            min_rate: MIN_SITUATIONAL_RATE,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub enum ItemReason {
     Core,
@@ -135,6 +160,8 @@ pub struct ItemModel {
     boots: BTreeSet<ItemId>,
     /// Completed items in the Data Dragon snapshot used for training.
     completed: BTreeSet<ItemId>,
+    #[serde(default)]
+    pub params: ItemParams,
 }
 
 fn role_index(r: Role) -> usize {
@@ -309,6 +336,11 @@ impl ItemModel {
         model
     }
 
+    pub fn with_params(mut self, params: ItemParams) -> Self {
+        self.params = params;
+        self
+    }
+
     pub(crate) fn is_boots(&self, i: &ItemId) -> bool {
         self.boots.contains(i)
     }
@@ -410,36 +442,6 @@ impl ItemModel {
             median_t: stats.median_t.get(&i).copied(),
             reason,
         };
-        // Highest rate in `base`, ties by overall rate then item id.
-        let mut ranked: Vec<ItemId> = stats.overall.items.keys().copied().collect();
-        ranked.sort_by(|a, b| {
-            base.rate(b)
-                .total_cmp(&base.rate(a))
-                .then_with(|| stats.overall.rate(b).total_cmp(&stats.overall.rate(a)))
-                .then_with(|| a.cmp(b))
-        });
-        let boots_reason = |i: &ItemId| match &bucket_reason {
-            Some(r)
-                if !std::ptr::eq(base, &stats.overall)
-                    && base.rate(i) >= MIN_LIFT * stats.overall.rate(i) =>
-            {
-                r.clone()
-            }
-            _ => ItemReason::Core,
-        };
-        plan.boots = ranked
-            .iter()
-            .find(|i| self.is_boots(i))
-            .map(|i| pick(*i, base, boots_reason(i)));
-        let mut core: Vec<ItemPick> = ranked
-            .iter()
-            .filter(|i| !self.is_boots(i))
-            .take(CORE_SIZE)
-            .map(|i| pick(*i, base, ItemReason::Core))
-            .collect();
-        core.sort_by_key(|p| (p.median_t.unwrap_or(u32::MAX), p.item));
-        plan.core = core;
-
         // Situations in priority order: lane opponent, bucket, healing, crit.
         let mut situations: Vec<Situation> = Vec::new();
         if let Some(o) = lane_opponent {
@@ -462,7 +464,7 @@ impl ItemModel {
                 }
             }
         }
-        if let Some(r) = bucket_reason {
+        if let Some(r) = bucket_reason.clone() {
             if !std::ptr::eq(base, &stats.overall) {
                 situations.push(Situation {
                     counts: base,
@@ -482,26 +484,75 @@ impl ItemModel {
                 reason: ItemReason::VsCrit,
             });
         }
-        let taken: BTreeSet<ItemId> = plan.core.iter().map(|p| p.item).collect();
-        let mut best: BTreeMap<ItemId, (f32, ItemPick)> = BTreeMap::new();
-        for s in &situations {
-            for &i in s.counts.items.keys() {
-                if taken.contains(&i) || self.is_boots(&i) || best.contains_key(&i) {
-                    continue;
-                }
-                let rate = s.counts.rate(&i);
-                let overall = stats.overall.rate(&i);
-                if rate >= MIN_SITUATIONAL_RATE && overall > 0.0 && rate >= MIN_LIFT * overall {
-                    best.insert(i, (rate, pick(i, s.counts, s.reason.clone())));
+        // Each situation's rate is shrunk towards the overall rate (pseudo-count
+        // `shrink`), and the lifts multiply: one estimate per item, then ranked.
+        let k = self.params.shrink;
+        let lift = |s: &Situation, i: &ItemId| -> f32 {
+            let overall = stats.overall.rate(i);
+            if overall <= 0.0 {
+                return 1.0;
+            }
+            let n = s.counts.items.get(i).copied().unwrap_or(0) as f32;
+            ((n + k * overall) / (s.counts.games as f32 + k)) / overall
+        };
+        let estimate = |i: &ItemId| -> f32 {
+            let l: f32 = situations.iter().map(|s| lift(s, i)).product();
+            (stats.overall.rate(i) * l).min(1.0)
+        };
+        // The situation that lifts an item most (first in priority order on ties).
+        let strongest = |i: &ItemId| -> Option<&Situation> {
+            let mut best: Option<(&Situation, f32)> = None;
+            for s in &situations {
+                let l = lift(s, i);
+                if best.is_none_or(|(_, b)| l > b) {
+                    best = Some((s, l));
                 }
             }
-        }
-        let mut situational: Vec<(f32, ItemPick)> = best.into_values().collect();
-        situational.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.item.cmp(&b.1.item)));
-        plan.situational = situational
-            .into_iter()
-            .take(SITUATIONAL_MAX)
-            .map(|x| x.1)
+            best.map(|(s, _)| s)
+        };
+        let mut ranked: Vec<(ItemId, f32)> = stats
+            .overall
+            .items
+            .keys()
+            .map(|i| (*i, estimate(i)))
+            .collect();
+        ranked.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then_with(|| {
+                    stats
+                        .overall
+                        .rate(&b.0)
+                        .total_cmp(&stats.overall.rate(&a.0))
+                })
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        let boots_reason = |i: &ItemId| match &bucket_reason {
+            Some(r)
+                if !std::ptr::eq(base, &stats.overall)
+                    && base.rate(i) >= self.params.min_lift * stats.overall.rate(i) =>
+            {
+                r.clone()
+            }
+            _ => ItemReason::Core,
+        };
+        plan.boots = ranked
+            .iter()
+            .find(|(i, _)| self.is_boots(i))
+            .map(|(i, _)| pick(*i, base, boots_reason(i)));
+        let mut rest = ranked.iter().filter(|(i, _)| !self.is_boots(i));
+        let mut core: Vec<ItemPick> = rest
+            .by_ref()
+            .take(self.params.core_size)
+            .map(|(i, _)| pick(*i, base, ItemReason::Core))
+            .collect();
+        core.sort_by_key(|p| (p.median_t.unwrap_or(u32::MAX), p.item));
+        plan.core = core;
+        plan.situational = rest
+            .filter(|(i, est)| {
+                *est >= self.params.min_rate && *est >= self.params.min_lift * stats.overall.rate(i)
+            })
+            .filter_map(|(i, _)| strongest(i).map(|s| pick(*i, s.counts, s.reason.clone())))
+            .take(self.params.situational_max)
             .collect();
         plan.pro_example = self.example(me, role, enemy, &profile);
         plan
