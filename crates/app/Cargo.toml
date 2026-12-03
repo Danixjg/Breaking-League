@@ -22,7 +22,12 @@ core-model.workspace = true
 champions.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["protocol-asset"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+thiserror.workspace = true
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "0.0.15"
 
 [lints]
 workspace = true

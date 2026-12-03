@@ -1,0 +1,117 @@
+//! Process-wide state owned by the Tauri app and the startup sequence.
+
+use crate::{ddragon, paths};
+use champions::Champions;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+use tauri::Manager;
+use tauri_specta::Event;
+
+/// Sent when the background download of sprite sheets finishes; the UI reloads
+/// `icon_sheets` and the initials are replaced by icons.
+#[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
+pub struct SheetsReady {
+    /// Downloads that failed (empty when everything is cached).
+    pub errors: Vec<String>,
+}
+
+pub struct AppState {
+    champions: RwLock<Arc<Champions>>,
+    paths: RwLock<paths::ResolvedPaths>,
+}
+
+impl AppState {
+    pub fn new(champions: Champions, paths: paths::ResolvedPaths) -> Self {
+        Self {
+            champions: RwLock::new(Arc::new(champions)),
+            paths: RwLock::new(paths),
+        }
+    }
+
+    /// The current champion/item base (shared, cheap to clone).
+    pub fn champions(&self) -> Result<Arc<Champions>, String> {
+        self.champions
+            .read()
+            .map(|c| Arc::clone(&c))
+            .map_err(|_| "champion data lock poisoned".to_string())
+    }
+
+    pub fn paths(&self) -> Result<paths::ResolvedPaths, String> {
+        self.paths
+            .read()
+            .map(|p| p.clone())
+            .map_err(|_| "paths lock poisoned".to_string())
+    }
+
+    pub fn cache_dir(&self) -> Result<PathBuf, String> {
+        Ok(self.paths()?.cache_dir)
+    }
+}
+
+/// Environment and Tauri directories → resolved paths.
+fn path_inputs(app: &tauri::App) -> paths::PathInputs {
+    let env_path = |name| std::env::var_os(name).map(PathBuf::from);
+    let mut search_from = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        search_from.push(cwd);
+    }
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        search_from.push(exe_dir);
+    }
+    paths::PathInputs {
+        env_data_dir: env_path("STL_DATA_DIR"),
+        env_cache_dir: env_path("BL_CACHE_DIR"),
+        setting_data_dir: None,
+        setting_cache_dir: None,
+        search_from,
+        app_data_dir: app.path().app_local_data_dir().ok(),
+    }
+}
+
+/// Let the webview load cached Data Dragon images through the asset protocol.
+pub fn allow_assets(app: &tauri::AppHandle, cache_dir: &Path) -> Result<(), String> {
+    let dir = cache_dir.join("ddragon");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    app.asset_protocol_scope()
+        .allow_directory(&dir, true)
+        .map_err(|e| e.to_string())
+}
+
+/// Download missing sprite sheets and the minimap off the main thread.
+pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cache_dir: PathBuf) {
+    std::thread::spawn(move || {
+        let plan = ddragon::missing_assets(&base, &cache_dir);
+        let errors = if plan.is_empty() {
+            Vec::new()
+        } else {
+            ddragon::fetch_all(&plan, &ddragon::http_get)
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        for e in &errors {
+            eprintln!("Data Dragon: {e}");
+        }
+        if let Err(e) = (SheetsReady { errors }).emit(&app) {
+            eprintln!("could not notify the UI: {e}");
+        }
+    });
+}
+
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let resolved = paths::resolve(&path_inputs(app));
+    let base = Champions::load_bundled()?;
+    let cache_dir = resolved.cache_dir.clone();
+    let state = AppState::new(base, resolved);
+    let champions = state.champions()?;
+    app.manage(state);
+
+    let handle = app.handle().clone();
+    allow_assets(&handle, &cache_dir)?;
+    download_missing_assets(handle, champions, cache_dir);
+    Ok(())
+}

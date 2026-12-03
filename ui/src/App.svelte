@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core'
-  import { describe, RIOT_NOTICE, type AppInfo } from './lib/appInfo'
+  import { commands } from './lib/bindings'
+  import { describe, RIOT_NOTICE } from './lib/appInfo'
 
   let status = $state('Starting…')
 
-  invoke<AppInfo>('app_info')
+  commands
+    .appInfo()
     .then((info) => (status = describe(info)))
     .catch((err) => (status = `Backend not reachable: ${err}`))
 </script>
