@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 
 /// Summoner's Rift units. Bounds come from `game.map.bounds`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Vec2 {
     pub x: f32,
     pub y: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PlayerFrame {
     pub player: PlayerId,
     pub alive: bool,
@@ -32,6 +34,7 @@ pub struct PlayerFrame {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ObjectiveTimers {
     pub dragon_spawn_t: Option<u32>,
     pub baron_spawn_t: Option<u32>,
@@ -40,6 +43,7 @@ pub struct ObjectiveTimers {
 
 /// Snapshot at game time `t` (a multiple of 60).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Frame {
     pub t: u32,
     pub players: Vec<PlayerFrame>,
@@ -49,6 +53,7 @@ pub struct Frame {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Objective {
     /// Drake type, e.g. `"Ocean"`, `"Hextech"`.
     Dragon(String),
@@ -66,6 +71,7 @@ pub enum Objective {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum GameEvent {
     Kill {
         t: u32,
@@ -115,6 +121,7 @@ impl GameEvent {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Timeline {
     pub game: GameRef,
     /// One frame every 60 s from `t = 0`.

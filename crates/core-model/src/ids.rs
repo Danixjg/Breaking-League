@@ -7,6 +7,7 @@ macro_rules! string_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
         #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[cfg_attr(feature = "specta", derive(specta::Type))]
         #[serde(transparent)]
         pub struct $name(pub String);
 
@@ -41,11 +42,13 @@ string_id!(
 
 /// Data Dragon item ID, e.g. `2504` (resolved from GRID item names).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(transparent)]
 pub struct ItemId(pub u32);
 
 /// Map side. Blue starts bottom-left, Red top-right.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Side {
     Blue,
     Red,
@@ -63,6 +66,7 @@ impl Side {
 
 /// Lane role. GRID never fills it; the Data agent infers it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Role {
     Top,
     Jungle,
