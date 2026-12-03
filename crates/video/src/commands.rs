@@ -1,13 +1,10 @@
 //! Tauri commands (feature `tauri`): thin wrappers over [`VideoService`] and
 //! [`crate::overlay`]. Errors reach the frontend as plain messages.
 //!
-//! The App registers them:
-//! ```ignore
-//! tauri::Builder::default()
-//!     .plugin(tauri_plugin_dialog::init())
-//!     .setup(|app| Ok(video::commands::manage(app)?))
-//!     .invoke_handler(tauri::generate_handler![video::commands::video_pick, /* … */])
-//! ```
+//! The App wires them into its own builder (it owns the single invoke handler
+//! and `.setup`): `tauri_plugin_dialog::init()` as a plugin,
+//! `video::commands::manage(app)?` inside its setup closure, and the commands in
+//! its tauri-specta `collect_commands!`.
 
 use crate::calibration::{candidates, AnchorCandidate};
 use crate::geometry::{contain_viewport, MapBounds, NormRect, Point, Rect, Size};
