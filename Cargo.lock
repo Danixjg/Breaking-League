@@ -1968,6 +1968,8 @@ name = "moments"
 version = "0.1.0"
 dependencies = [
  "core-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
