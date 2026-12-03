@@ -8,7 +8,9 @@ publish.workspace = true
 
 [features]
 # Tauri commands (`video::commands`). The App enables it; the core stays window-free.
-tauri = ["dep:tauri", "dep:tauri-plugin-dialog"]
+tauri = ["dep:tauri", "dep:tauri-plugin-dialog", "specta"]
+# `specta::Type` on the serde types, for tauri-specta bindings.
+specta = ["dep:specta", "core-model/specta"]
 
 [dependencies]
 core-model.workspace = true
@@ -17,6 +19,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 tauri = { version = "2.13", features = ["protocol-asset"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
+specta = { version = "=2.0.0-rc.28", features = ["derive"], optional = true }
+
+[dev-dependencies]
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+specta-typescript = "0.0.15"
 
 [lints]
 workspace = true

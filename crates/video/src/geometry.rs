@@ -21,6 +21,7 @@ pub enum GeometryError {
 
 /// `game.map.bounds` in map units.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MapBounds {
     pub min: Vec2,
     pub max: Vec2,
@@ -50,6 +51,7 @@ impl MapBounds {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -62,6 +64,7 @@ impl Point {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Size {
     pub w: f64,
     pub h: f64,
@@ -75,6 +78,7 @@ impl Size {
 
 /// Axis-aligned rectangle in CSS pixels, `(x, y)` = top-left.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -121,6 +125,7 @@ impl Rect {
 /// A rectangle as fractions (0–1) of the video frame, so a minimap rect drawn once
 /// stays put when the window is resized. Saved with the sync.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NormRect {
     pub x: f64,
     pub y: f64,
@@ -173,6 +178,7 @@ pub fn contain_viewport(element: Size, video: Size) -> Option<Rect> {
 /// `px = (sx·x + tx, sy·y + ty)`. Handed to the UI so it can place many points
 /// (e.g. while scrubbing) without a round trip per point.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Affine {
     pub sx: f64,
     pub tx: f64,
@@ -182,6 +188,7 @@ pub struct Affine {
 
 /// Map units → pixels inside `target`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MapTransform {
     pub bounds: MapBounds,
     pub target: Rect,
@@ -224,6 +231,7 @@ impl MapTransform {
 
 /// Predicted moves are dashed ("what pros did here"), what actually happened is solid.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum ArrowStyle {
     Dashed,
     Solid,
@@ -232,6 +240,7 @@ pub enum ArrowStyle {
 /// An arrow ready to stroke: shaft `from → to`, then the head as a filled
 /// triangle `[wing, tip, wing]`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ArrowPx {
     pub from: Point,
     pub to: Point,

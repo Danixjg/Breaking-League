@@ -28,6 +28,7 @@ pub enum ServiceError {
 
 /// A recording the user chose.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct VideoInfo {
     pub video_id: VideoId,
     /// Absolute path, for `convertFileSrc`.
@@ -39,6 +40,7 @@ pub struct VideoInfo {
 
 /// Everything the calibration UI shows for one (video, game).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SyncState {
     pub video_id: VideoId,
     pub game_id: GameId,

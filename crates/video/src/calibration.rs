@@ -4,6 +4,7 @@ use core_model::{GameEvent, Objective, Timeline};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum AnchorKind {
     GameStart,
     FirstBlood,
@@ -14,6 +15,7 @@ pub enum AnchorKind {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AnchorCandidate {
     pub kind: AnchorKind,
     pub game_t: u32,

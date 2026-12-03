@@ -14,6 +14,7 @@ pub const REMUX_HINT: &str = "Re-save as MP4 in OBS: File → Remux Recordings";
 pub const SNIFF_BYTES: usize = 1 << 20;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Container {
     Mp4,
     WebM,
@@ -22,6 +23,7 @@ pub enum Container {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Probe {
     pub container: Container,
     /// An `hvc1`/`hev1` sample entry was found (H.265).
@@ -29,6 +31,7 @@ pub struct Probe {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind")]
 pub enum Playability {
     Supported,
