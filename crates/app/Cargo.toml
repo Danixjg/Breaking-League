@@ -22,7 +22,11 @@ core-model.workspace = true
 champions.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13", features = [] }
+# Video agent: recordings are served through the asset protocol, one file at a time.
+tauri = { version = "2.13", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+video = { path = "../video", features = ["tauri"] }
+lesson = { path = "../lesson", features = ["tauri"] }
 
 [lints]
 workspace = true
