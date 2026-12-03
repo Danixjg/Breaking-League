@@ -6,8 +6,17 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Tauri commands (`video::commands`). The App enables it; the core stays window-free.
+tauri = ["dep:tauri", "dep:tauri-plugin-dialog"]
+
 [dependencies]
 core-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tauri = { version = "2.13", features = ["protocol-asset"], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 
 [lints]
 workspace = true
