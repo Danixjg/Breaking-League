@@ -8,6 +8,13 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+champions.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+csv.workspace = true
+# Streaming decoder for the `.jsonl.zst` feeds.
+zstd = "0.13"
 
 [lints]
 workspace = true
