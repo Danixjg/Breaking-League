@@ -2,7 +2,9 @@
 //! two columns of ban/pick slots, the current turn, top-5 suggestions with evidence
 //! lines, and the pick-order plan.
 
-use crate::engines::draft::{DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot};
+use crate::engines::draft::{
+    DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
+};
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
 use core_model::{ChampionId, DraftAction};
@@ -170,9 +172,13 @@ fn slot_label(players: &[PlayerSlot], slot: u8) -> String {
     }
 }
 
-fn side_view(s: &DraftState, side: core_model::Side, champions: &Champions) -> SideView {
+fn side_view(
+    s: &DraftState,
+    next: Option<Turn>,
+    side: core_model::Side,
+    champions: &Champions,
+) -> SideView {
     let ours = side == s.our_side;
-    let next = s.next_turn();
     let of = |kind: core_model::ActionKind| -> Vec<&DraftAction> {
         s.actions
             .iter()
@@ -206,8 +212,8 @@ fn side_view(s: &DraftState, side: core_model::Side, champions: &Champions) -> S
     }
 }
 
-fn turn_view(s: &DraftState) -> Option<TurnView> {
-    let t = s.next_turn()?;
+fn turn_view(s: &DraftState, t: Option<Turn>) -> Option<TurnView> {
+    let t = t?;
     let side: Side = t.side.into();
     let kind: ActionKind = t.kind.into();
     let text = if s.format == core_model::DraftFormat::RankedSolo && kind == ActionKind::Ban {
@@ -282,6 +288,27 @@ fn pick_role(s: &DraftState, role: Option<Role>) -> Option<core_model::Role> {
 }
 
 /// Build the whole screen. `role` filters pick suggestions (None = next player's role).
+/// Whose move it is and whether drafting is over. The sandbox derives both from
+/// its own action list; Live mode takes them from the League client, whose list
+/// can be shorter than the sequence (a skipped ban is dropped).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub turn: Option<Turn>,
+    pub complete: bool,
+}
+
+impl Progress {
+    /// From the state's own action list (sandbox).
+    pub fn of(s: &DraftState) -> Self {
+        let turn = s.next_turn();
+        Self {
+            turn,
+            complete: turn.is_none(),
+        }
+    }
+}
+
+/// The Draft screen for a state whose turn follows from its action list.
 pub fn draft_view(
     s: &DraftState,
     model: &DraftModel,
@@ -290,7 +317,20 @@ pub fn draft_view(
     role: Option<Role>,
     stub: bool,
 ) -> DraftView {
-    let turn = s.next_turn();
+    draft_view_at(s, Progress::of(s), model, champions, source, role, stub)
+}
+
+/// The Draft screen with the turn and completion given by the caller.
+pub fn draft_view_at(
+    s: &DraftState,
+    progress: Progress,
+    model: &DraftModel,
+    champions: &Champions,
+    source: DraftSource,
+    role: Option<Role>,
+    stub: bool,
+) -> DraftView {
+    let turn = progress.turn;
     // Suggestions are for whoever moves; for the enemy, score from their side.
     let (suggestions_for, suggestions, suggestion_role) = match turn {
         None => (None, Vec::new(), None),
@@ -326,9 +366,9 @@ pub fn draft_view(
         source,
         format: s.format.into(),
         our_side: s.our_side.into(),
-        blue: side_view(s, core_model::Side::Blue, champions),
-        red: side_view(s, core_model::Side::Red, champions),
-        turn: turn_view(s),
+        blue: side_view(s, turn, core_model::Side::Blue, champions),
+        red: side_view(s, turn, core_model::Side::Red, champions),
+        turn: turn_view(s, turn),
         suggestions_for,
         suggestions,
         suggestion_role,
@@ -346,7 +386,7 @@ pub fn draft_view(
             })
             .collect(),
         can_undo: !s.actions.is_empty(),
-        complete: turn.is_none(),
+        complete: progress.complete,
         stub,
     }
 }

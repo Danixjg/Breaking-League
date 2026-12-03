@@ -1,9 +1,11 @@
 //! Live mode: the League client's champ select (`lcu-client`) → the same
 //! `DraftState` the sandbox uses, plus the connection status the UI shows.
 
-use crate::engines::draft::{DraftState, PlayerSlot};
+use crate::draft_view::{draft_view_at, DraftSource, DraftView, Progress};
+use crate::engines::draft::{DraftModel, DraftState, PlayerSlot, Turn};
 use crate::vm::Role;
-use lcu_client::{LcuError, LiveDraft};
+use champions::Champions;
+use lcu_client::{LcuError, LiveDraft, Phase};
 use serde::{Deserialize, Serialize};
 
 /// Connection to the League client, as the Draft screen's Live mode shows it.
@@ -86,12 +88,45 @@ pub fn live_state(live: &LiveDraft) -> DraftState {
     s
 }
 
+/// Turn and completion as the client reports them. The kept action list can be
+/// shorter than the draft sequence (skipped bans are dropped), so counting it
+/// would infer the wrong side or action, or a turn after the draft is over.
+pub fn live_progress(live: &LiveDraft) -> Progress {
+    Progress {
+        turn: live.turn.as_ref().map(|t| Turn {
+            seq: u8::try_from(live.actions.len()).unwrap_or(u8::MAX),
+            side: t.side,
+            kind: t.kind,
+        }),
+        complete: live.phase == Phase::Finalization,
+    }
+}
+
+/// The Draft screen for the live session.
+pub fn live_view(
+    live: &LiveDraft,
+    model: &DraftModel,
+    champions: &Champions,
+    role: Option<Role>,
+    stub: bool,
+) -> DraftView {
+    draft_view_at(
+        &live_state(live),
+        live_progress(live),
+        model,
+        champions,
+        DraftSource::Live,
+        role,
+        stub,
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use core_model::{ActionKind, ChampionId, DraftAction, DraftFormat, Side};
-    use lcu_client::{LivePlayer, Phase};
+    use lcu_client::LivePlayer;
 
     fn player(cell: u32, side: Side, role: Option<core_model::Role>) -> LivePlayer {
         LivePlayer {
@@ -162,6 +197,94 @@ mod tests {
         assert!(s.is_unavailable(&ChampionId("Ahri".into())));
         // Two of ten ranked bans are in, so it's still the ban phase.
         assert_eq!(s.next_turn().map(|t| t.kind), Some(ActionKind::Ban));
+    }
+
+    /// Kept bans and picks in ranked order, skipping blue's third ban (the
+    /// client sends champion 0 for it, so lcu-client drops it).
+    fn after_skipped_ban(picks: usize) -> Vec<DraftAction> {
+        let champs = Champions::load_bundled().unwrap();
+        let mut ids = champs.all().map(|c| c.id.clone());
+        let mut out = Vec::new();
+        let mut push = |side, kind| {
+            out.push(DraftAction {
+                seq: u8::try_from(out.len()).unwrap(),
+                side,
+                kind,
+                champion: ids.next().unwrap(),
+                team: None,
+            })
+        };
+        for i in 0..5 {
+            if i != 2 {
+                push(Side::Blue, ActionKind::Ban);
+            }
+            push(Side::Red, ActionKind::Ban);
+        }
+        // Ranked pick order: B, RR, BB, RR, BB, R.
+        let order = [
+            Side::Blue,
+            Side::Red,
+            Side::Red,
+            Side::Blue,
+            Side::Blue,
+            Side::Red,
+            Side::Red,
+            Side::Blue,
+            Side::Blue,
+            Side::Red,
+        ];
+        for side in order.into_iter().take(picks) {
+            push(side, ActionKind::Pick);
+        }
+        out
+    }
+
+    fn view_of(l: &LiveDraft) -> DraftView {
+        let c = Champions::load_bundled().unwrap();
+        live_view(l, &DraftModel::stub(&c), &c, None, true)
+    }
+
+    #[test]
+    fn after_a_skipped_ban_the_view_shows_the_clients_turn() {
+        let mut l = live([None; 5]);
+        l.actions = after_skipped_ban(0);
+        l.turn = Some(lcu_client::LiveTurn {
+            side: Side::Blue,
+            kind: ActionKind::Pick,
+            actor_cell: 0,
+            ours: false,
+        });
+        let v = view_of(&l);
+        let t = v.turn.expect("a turn");
+        assert_eq!(
+            (t.side, t.kind, t.ours),
+            (crate::vm::Side::Blue, crate::vm::ActionKind::Pick, false)
+        );
+        assert_eq!(v.suggestions_for, Some(crate::vm::Side::Blue));
+        assert!(!v.complete);
+    }
+
+    #[test]
+    fn after_a_skipped_ban_a_finished_draft_is_complete() {
+        let mut l = live([None; 5]);
+        l.actions = after_skipped_ban(10);
+        l.phase = Phase::Finalization;
+        l.turn = None;
+        let v = view_of(&l);
+        assert!(v.turn.is_none());
+        assert!(v.complete);
+        assert!(v.suggestions.is_empty());
+    }
+
+    #[test]
+    fn planning_is_not_complete() {
+        let mut l = live([None; 5]);
+        l.actions.clear();
+        l.phase = Phase::Planning;
+        l.turn = None;
+        let v = view_of(&l);
+        assert!(v.turn.is_none());
+        assert!(!v.complete);
     }
 
     #[test]

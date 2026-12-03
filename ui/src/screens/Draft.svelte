@@ -100,7 +100,7 @@
 
   {#if shown}
     <div class="turn {shown.turn?.side.toLowerCase() ?? ''}">
-      {shown.turn?.text ?? 'Draft complete'}
+      {shown.turn?.text ?? (shown.complete ? 'Draft complete' : 'Waiting for the next turn')}
       {#if sandbox && rankedBans}
         <span class="ban-for" role="group" aria-label="Ban for">
           Ban for

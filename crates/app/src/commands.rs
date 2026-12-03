@@ -151,11 +151,10 @@ pub fn draft_live(
     };
     let champions = state.champions()?;
     let model = state.draft_model()?;
-    Ok(Some(draft_view(
-        &crate::live::live_state(&live),
+    Ok(Some(crate::live::live_view(
+        &live,
         &model,
         &champions,
-        DraftSource::Live,
         role,
         engines::DRAFT_IS_STUB,
     )))
