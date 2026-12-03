@@ -37,6 +37,30 @@ export const commands = {
 	 *  Read-only: Live mode never sends anything to the League client.
 	 */
 	draftLive: (role: Role | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView | null>("draft_live", { role }, options),
+	/**
+	 *  Shows the file dialog and opens the chosen recording. The asset protocol is
+	 *  allowed to serve that one file only. `None` if the user cancelled.
+	 */
+	videoPick: (options?: InvokeOptions) => __TAURI_INVOKE<VideoInfo | null>("video_pick", undefined, options),
+	syncState: (videoId: VideoId, gameId: GameId, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_state", { videoId, gameId }, options),
+	syncAddAnchor: (videoId: VideoId, gameId: GameId, videoS: number | null, gameT: number, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_add_anchor", { videoId, gameId, videoS, gameT }, options),
+	syncRemoveAnchor: (videoId: VideoId, gameId: GameId, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_remove_anchor", { videoId, gameId, index }, options),
+	syncSetMinimap: (videoId: VideoId, gameId: GameId, rect: NormRect | null, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_set_minimap", { videoId, gameId, rect }, options),
+	syncGameToVideo: (videoId: VideoId, gameId: GameId, gameT: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("sync_game_to_video", { videoId, gameId, gameT }, options),
+	syncVideoToGame: (videoId: VideoId, gameId: GameId, videoS: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("sync_video_to_game", { videoId, gameId, videoS }, options),
+	/**  Known events the user can pick as anchors. */
+	syncCandidates: (timeline: Timeline, options?: InvokeOptions) => __TAURI_INVOKE<AnchorCandidate[]>("sync_candidates", { timeline }, options),
+	/**  A drag over the displayed video → the rect to save, relative to the frame. */
+	overlayNormRect: (element: Size, video: Size, a: Point, b: Point, options?: InvokeOptions) => __TAURI_INVOKE<NormRect | null>("overlay_norm_rect", { element, video, a, b }, options),
+	/**
+	 *  Pixel geometry for arrows and markers in one target. `bounds` defaults to the
+	 *  bounds seen in GRID data until the timeline carries them.
+	 */
+	overlayLayout: (bounds: MapBounds | null, target: OverlayTarget, arrows: MapArrow[], markers: MapMarker[], options?: InvokeOptions) => __TAURI_INVOKE<OverlayLayout>("overlay_layout", { bounds, target, arrows, markers }, options),
+	overlayCardPosition: (element: Size, video: Size, minimap: NormRect | null, card: Size, options?: InvokeOptions) => __TAURI_INVOKE<Point>("overlay_card_position", { element, video, minimap, card }, options),
+	lessonNewRun: (lesson: Lesson, options?: InvokeOptions) => __TAURI_INVOKE<LessonRun>("lesson_new_run", { lesson }, options),
+	lessonApply: (lesson: Lesson, run: LessonRun, event: RunEvent, options?: InvokeOptions) => __TAURI_INVOKE<Transition>("lesson_apply", { lesson, run, event }, options),
+	lessonScore: (lesson: Lesson, run: LessonRun, options?: InvokeOptions) => __TAURI_INVOKE<Score>("lesson_score", { lesson, run }, options),
 };
 
 /** Events */
@@ -48,6 +72,28 @@ export const events = {
 /* Types */
 export type ActionKind = "Ban" | "Pick";
 
+/**
+ *  `px = (sx·x + tx, sy·y + ty)`. Handed to the UI so it can place many points
+ *  (e.g. while scrubbing) without a round trip per point.
+ */
+export type Affine = {
+	sx: number | null,
+	tx: number | null,
+	sy: number | null,
+	ty: number | null,
+};
+
+export type AnchorCandidate = {
+	kind: AnchorKind,
+	game_t: number,
+	/**  e.g. `"First blood (4:10)"`. */
+	label: string,
+	/**  Offered as an extra anchor (pauses), rather than a regular pick. */
+	suggested: boolean,
+};
+
+export type AnchorKind = "GameStart" | "FirstBlood" | "FirstTower" | "FirstDragon" | "Pause" | "Resume";
+
 /**  What the header shows. */
 export type AppInfo = {
 	version: string,
@@ -56,7 +102,37 @@ export type AppInfo = {
 	rift_items: number,
 };
 
-export type DraftFormat = "RankedSolo" | "Tournament";
+/**
+ *  An arrow ready to stroke: shaft `from → to`, then the head as a filled
+ *  triangle `[wing, tip, wing]`.
+ */
+export type ArrowPx = {
+	from: Point,
+	to: Point,
+	head: [Point, Point, Point],
+	style: ArrowStyle,
+};
+
+/**  Predicted moves are dashed ("what pros did here"), what actually happened is solid. */
+export type ArrowStyle = "Dashed" | "Solid";
+
+/**  Canonical champion ID = Data Dragon `id`, e.g. `"MonkeyKing"` for Wukong. */
+export type ChampionId = string;
+
+export type Container = "Mp4" | "WebM" | "Matroska" | "Unknown";
+
+/**
+ *  What the UI does after a transition. Times are game seconds; the UI maps them
+ *  to video time through the sync (or runs a game clock without a video).
+ */
+export type Cue = { cue: "Play"; from_t: number; pause_at_t: number; speed: number | null } | { cue: "SetSpeed"; speed: number | null } | { cue: "ShowQuestion" } | { cue: "ShowReveal" } | { cue: "Finished" };
+
+/**  Which draft rules apply. */
+export type DraftFormat = 
+/**  Ranked Solo/Duo: 10 bans revealed together, then picks B1, R1 R2, B2 B3, R3 R4, B4 B5, R5. */
+"RankedSolo" | 
+/**  Pro draft: bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R. */
+"Tournament";
 
 export type DraftSource = "Sandbox" | "Live";
 
@@ -78,6 +154,57 @@ export type DraftView = {
 	complete: boolean,
 	/**  Suggestions come from the stub engine (draft-engine not merged yet). */
 	stub: boolean,
+};
+
+/**  Snapshot at game time `t` (a multiple of 60). */
+export type Frame = {
+	t: number,
+	players: PlayerFrame[],
+	/**  `[blue, red]`. */
+	team_gold: [number, number],
+	objectives: ObjectiveTimers,
+};
+
+export type GameEvent = ({ Kill: {
+	t: number,
+	killer: PlayerId | null,
+	victim: PlayerId,
+	assists: PlayerId[],
+	at: Vec2 | null,
+} }) & { ItemPurchased?: never; ItemUndone?: never; Objective?: never; Paused?: never; Resumed?: never } | ({ Objective: {
+	t: number,
+	kind: Objective,
+	side: Side,
+	player: PlayerId | null,
+	at: Vec2 | null,
+} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Paused?: never; Resumed?: never } | ({ ItemPurchased: {
+	t: number,
+	player: PlayerId,
+	item: ItemId,
+} }) & { ItemUndone?: never; Kill?: never; Objective?: never; Paused?: never; Resumed?: never } | 
+/**  `player-!purchased-item` or a sale. */
+({ ItemUndone: {
+	t: number,
+	player: PlayerId,
+	item: ItemId,
+} }) & { ItemPurchased?: never; Kill?: never; Objective?: never; Paused?: never; Resumed?: never } | ({ Paused: {
+	t: number,
+} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Objective?: never; Resumed?: never } | ({ Resumed: {
+	t: number,
+} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Objective?: never; Paused?: never };
+
+/**  GRID game ID (one map/game inside a series). */
+export type GameId = string;
+
+/**  Points at one game inside one feed session of a series. */
+export type GameRef = {
+	series_id: SeriesId,
+	game_id: GameId,
+	game_number: number,
+	/**  1 normally; 2 for the second feed session in the few files that have two. */
+	session: number,
+	/**  GRID's `valid` flag at the end of the session. Skip invalid ones in stats and training. */
+	valid: boolean,
 };
 
 export type IconEntry = {
@@ -107,6 +234,9 @@ export type IconSheets = {
 /**  Display groups, in the order the library shows them. */
 export type ItemGroup = "Finished" | "Boots" | "Component" | "Starter";
 
+/**  Data Dragon item ID, e.g. `2504` (resolved from GRID item names). */
+export type ItemId = number;
+
 /**  Connection to the League client, as the Draft screen's Live mode shows it. */
 export type LcuState = 
 /**  No lockfile: the client isn't running (or is installed somewhere else). */
@@ -120,6 +250,22 @@ export type LcuStatus = {
 	state: LcuState,
 	/**  One line for the UI. */
 	message: string,
+};
+
+export type Lesson = {
+	game: GameRef,
+	focus: PlayerId,
+	steps: Step[],
+};
+
+export type LessonRun = {
+	/**  [`Lesson::id`] of the lesson this progress belongs to. */
+	lesson_id: string,
+	step: number,
+	phase: Phase,
+	/**  One per step; `None` = not answered (or skipped). */
+	answers: (MacroAction | null)[],
+	slow: boolean,
 };
 
 export type Library = {
@@ -156,6 +302,87 @@ export type LiveDraftChanged = {
 	status: LcuStatus,
 };
 
+/**  What a player does in the next 60 s. */
+export type MacroAction = "Farm" | "Objective" | "Fight" | "Poke" | "Rotate" | "Vision";
+
+/**  An arrow in map units. */
+export type MapArrow = {
+	from: Vec2,
+	to: Vec2,
+	style: ArrowStyle,
+};
+
+/**  `game.map.bounds` in map units. */
+export type MapBounds = {
+	min: Vec2,
+	max: Vec2,
+};
+
+/**  Something drawn at a map position (a portrait, an event marker), by key. */
+export type MapMarker = {
+	key: string,
+	at: Vec2,
+};
+
+export type Moment = {
+	game: GameRef,
+	t: number,
+	/**  `(start, end)` in game seconds. */
+	window: [number, number],
+	trigger: GameEvent,
+	tags: Tag[],
+	focus: PlayerId[],
+};
+
+/**
+ *  A rectangle as fractions (0–1) of the video frame, so a minimap rect drawn once
+ *  stays put when the window is resized. Saved with the sync.
+ */
+export type NormRect = {
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+};
+
+export type Objective = 
+/**  Drake type, e.g. `"Ocean"`, `"Hextech"`. */
+({ Dragon: string }) & { Atakhan?: never } | "ElderDragon" | "Baron" | "RiftHerald" | "VoidGrub" | 
+/**  Atakhan variant, e.g. `"Ruinous"`, `"Voracious"`. */
+({ Atakhan: string }) & { Dragon?: never } | "Scuttle" | "Tower" | "TurretPlate" | "Inhibitor" | "Nexus";
+
+export type ObjectiveTimers = {
+	dragon_spawn_t: number | null,
+	baron_spawn_t: number | null,
+	herald_or_grubs_spawn_t: number | null,
+};
+
+/**  Pixel geometry for one target. */
+export type OverlayLayout = {
+	target: Rect,
+	/**  Map units → pixels, for anything the UI places itself. */
+	affine: Affine,
+	arrows: ArrowPx[],
+	markers: PlacedMarker[],
+};
+
+/**  Which rectangle a layout is for. */
+export type OverlayTarget = 
+/**  Our own minimap, e.g. a 320×320 canvas next to the video. */
+{ kind: "Side"; rect: Rect } | 
+/**
+ *  The video's own minimap: the saved rect inside the displayed frame
+ *  (`element` = the `<video>` box, `video` = its intrinsic size).
+ */
+{ kind: "InVideo"; element: Size; video: Size; minimap: NormRect };
+
+export type Phase = "Ready" | "Playing" | "Question" | "Reveal" | "Finished";
+
+export type PlacedMarker = {
+	key: string,
+	at: Point,
+};
+
 export type PlanRow = {
 	slot: number,
 	champion: string,
@@ -172,6 +399,33 @@ export type PlanView = {
 	notes: string[],
 };
 
+export type Playability = { kind: "Supported" } | 
+/**  Try to play, but tell the user it may fail and how to fix it. */
+{ kind: "Warn"; message: string } | 
+/**  Don't try: it won't play. */
+{ kind: "NeedsRemux"; message: string } | { kind: "Unsupported"; message: string };
+
+export type PlayerFrame = {
+	player: PlayerId,
+	alive: boolean,
+	/**  Last known position, carried forward. */
+	position: Vec2 | null,
+	/**  Seconds since `position` was last updated. Rules should skip stale (> 10 s) positions. */
+	position_age_s: number | null,
+	level: number,
+	xp: number,
+	net_worth: number,
+	cs: number,
+	kills: number,
+	deaths: number,
+	assists: number,
+	vision_score: number | null,
+	damage_dealt: number,
+};
+
+/**  GRID player ID. */
+export type PlayerId = string;
+
 export type PlayerView = {
 	pick_slot: number,
 	role: Role,
@@ -179,7 +433,113 @@ export type PlayerView = {
 	pool: string[] | null,
 };
 
+export type Point = {
+	x: number | null,
+	y: number | null,
+};
+
+export type Portrait = {
+	player: PlayerId,
+	champion: ChampionId,
+	side: Side,
+	at: Vec2,
+	alive: boolean,
+	stale: boolean,
+	/**  The player the lesson or review is about (drawn larger, with a ring). */
+	focus: boolean,
+};
+
+/**  "What pros did here" for one player at game time `t`. */
+export type Prediction = {
+	player: PlayerId,
+	t: number,
+	probs: ([MacroAction, number | null])[],
+	/**  Where to draw the arrow to. */
+	target: Vec2 | null,
+};
+
+export type Probe = {
+	container: Container,
+	/**  An `hvc1`/`hev1` sample entry was found (H.265). */
+	hevc: boolean,
+};
+
+export type Question = {
+	prompt: string,
+	/**  3–4 distinct actions, always including the actual one when it's known. */
+	choices: MacroAction[],
+};
+
+/**  Axis-aligned rectangle in CSS pixels, `(x, y)` = top-left. */
+export type Rect = {
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+};
+
+/**  How far one anchor is from where the other anchors put it. */
+export type Residual = {
+	index: number,
+	video_s: number | null,
+	game_t: number,
+	/**
+	 *  `video_s` minus the video time the other anchors predict for `game_t`.
+	 *  Large values mean a misclick, or a pause/replay between anchors.
+	 */
+	residual_s: number | null,
+};
+
+export type Reveal = {
+	/**  What the focus player did in the next minute, and where (solid arrow). */
+	actual: [MacroAction, Vec2 | null] | null,
+	/**  What pros did in this spot (dashed arrow to `target`). */
+	predicted: Prediction | null,
+	tags: Tag[],
+	cards: TagCard[],
+	text: string,
+	/**  Where the focus player stood at `moment.t`: both arrows start here. */
+	focus_at: Vec2 | null,
+	/**  Everyone on the side minimap at `moment.t`. */
+	portraits: Portrait[],
+};
+
+/**  Lane role. GRID never fills it; the Data agent infers it. */
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
+
+export type RunEvent = { kind: "Start" } | 
+/**  Playback reached the step's moment. */
+{ kind: "ReachedPause" } | { kind: "Answer"; choice: MacroAction } | { kind: "Next" } | { kind: "Back" } | { kind: "Replay" } | { kind: "Skip" } | 
+/**  1× ↔ 0.5×. */
+{ kind: "ToggleSlow" } | { kind: "Restart" };
+
+/**  Shown at the end. */
+export type Score = {
+	/**  Answers that match what happened (or, without that, what pros did most). */
+	matched: number,
+	answered: number,
+	/**  Steps that asked a question. */
+	questions: number,
+	/**  Steps with a question that were skipped or answered differently. */
+	rewatch: number[],
+};
+
+/**
+ *  One linear piece of the mapping, for evaluating `video → game` every frame in the
+ *  UI without a round trip: `game = g_ref + (video - v_ref) * slope` for
+ *  `v_from <= video < v_to` (`None` = unbounded).
+ */
+export type Segment = {
+	v_from: number | null,
+	v_to: number | null,
+	v_ref: number | null,
+	g_ref: number | null,
+	/**  Game seconds per video second (1 = real time, 0 = paused). */
+	slope: number | null,
+};
+
+/**  GRID series ID, e.g. `"2754338"` (same as in the file name). */
+export type SeriesId = string;
 
 /**
  *  A cached sprite sheet. `path` is an absolute file path; the frontend turns it into
@@ -201,6 +561,7 @@ export type SheetsReady = {
 	errors: string[],
 };
 
+/**  Map side. Blue starts bottom-left, Red top-right. */
 export type Side = "Blue" | "Red";
 
 export type SideView = {
@@ -208,6 +569,11 @@ export type SideView = {
 	ours: boolean,
 	bans: SlotView[],
 	picks: SlotView[],
+};
+
+export type Size = {
+	w: number | null,
+	h: number | null,
 };
 
 export type SlotView = {
@@ -229,12 +595,65 @@ export type Sprite = {
 	h: number,
 };
 
+export type Step = {
+	moment: Moment,
+	/**  Play from `moment.t - lead_in_s` (shorter near the start of the game). */
+	lead_in_s: number,
+	/**
+	 *  Asked while paused at `moment.t`. `None` when there's nothing to compare an
+	 *  answer with (no model).
+	 */
+	question: Question | null,
+	reveal: Reveal,
+};
+
 export type SuggestionView = {
 	champion: string,
 	name: string,
 	score: number | null,
 	/**  One readable line per evidence item ("Picked or banned in 68% of games, n = 412"). */
 	evidence: string[],
+};
+
+/**  Everything the calibration UI shows for one (video, game). */
+export type SyncState = {
+	video_id: VideoId,
+	game_id: GameId,
+	anchors: ([number | null, number])[],
+	residuals: Residual[],
+	/**  For evaluating video → game time every frame in the UI. */
+	segments: Segment[],
+	minimap: NormRect | null,
+};
+
+/**  A rule-based finding on a moment. */
+export type Tag = {
+	/**  Stable code, e.g. `"DIED_BEFORE_OBJECTIVE"`. `String` (not `&'static str`) so it deserializes. */
+	code: string,
+	side: Side,
+	players: PlayerId[],
+	/**  The numbers that triggered it, in plain words. */
+	detail: string,
+};
+
+/**  A tag as a card: title plus the numbers behind it. */
+export type TagCard = {
+	code: string,
+	title: string,
+	detail: string,
+};
+
+export type Timeline = {
+	game: GameRef,
+	/**  One frame every 60 s from `t = 0`. */
+	frames: Frame[],
+	/**  Sorted by `t`. */
+	events: GameEvent[],
+};
+
+export type Transition = {
+	run: LessonRun,
+	cue: Cue,
 };
 
 export type TurnView = {
@@ -244,6 +663,25 @@ export type TurnView = {
 	ours: boolean,
 	/**  "Blue ban 3 of 5", "Ban phase: both teams ban". */
 	text: string,
+};
+
+/**  Summoner's Rift units. Bounds come from `game.map.bounds`. */
+export type Vec2 = {
+	x: number | null,
+	y: number | null,
+};
+
+/**  Identifies a recording by content, so renaming or moving it keeps its sync. */
+export type VideoId = string;
+
+/**  A recording the user chose. */
+export type VideoInfo = {
+	video_id: VideoId,
+	/**  Absolute path, for `convertFileSrc`. */
+	path: string,
+	file_name: string,
+	probe: Probe,
+	playability: Playability,
 };
 
 /* Tauri Specta runtime */

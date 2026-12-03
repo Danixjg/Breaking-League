@@ -66,6 +66,21 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_set_player,
             commands::lcu_status,
             commands::draft_live,
+            // Video agent (crates/video, crates/lesson, specs/07-video.md).
+            video::commands::video_pick,
+            video::commands::sync_state,
+            video::commands::sync_add_anchor,
+            video::commands::sync_remove_anchor,
+            video::commands::sync_set_minimap,
+            video::commands::sync_game_to_video,
+            video::commands::sync_video_to_game,
+            video::commands::sync_candidates,
+            video::commands::overlay_norm_rect,
+            video::commands::overlay_layout,
+            video::commands::overlay_card_position,
+            lesson::commands::lesson_new_run,
+            lesson::commands::lesson_apply,
+            lesson::commands::lesson_score,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,
@@ -82,10 +97,13 @@ pub fn typescript_exporter() -> specta_typescript::Typescript {
 pub fn run() {
     let builder = specta_builder();
     let result = tauri::Builder::default()
+        // The recording file dialog (`video_pick`).
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
             state::setup(app)?;
+            video::commands::manage(app)?;
             Ok(())
         })
         .run(tauri::generate_context!());
@@ -108,6 +126,35 @@ mod tests {
         assert_eq!(info.champions, 173);
         assert_eq!(info.rift_items, 221);
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+    }
+
+    /// The Video agent's commands (crates/video, crates/lesson) share App's one
+    /// invoke handler and generated bindings.
+    #[test]
+    fn video_and_lesson_commands_are_registered() {
+        let out = test_support::temp_dir("bindings-video").join("bindings.ts");
+        specta_builder()
+            .export(typescript_exporter(), &out)
+            .expect("bindings export");
+        let ts = std::fs::read_to_string(&out).unwrap();
+        for name in [
+            "video_pick",
+            "sync_state",
+            "sync_add_anchor",
+            "sync_remove_anchor",
+            "sync_set_minimap",
+            "sync_game_to_video",
+            "sync_video_to_game",
+            "sync_candidates",
+            "overlay_norm_rect",
+            "overlay_layout",
+            "overlay_card_position",
+            "lesson_new_run",
+            "lesson_apply",
+            "lesson_score",
+        ] {
+            assert!(ts.contains(&format!(">(\"{name}\"")), "{name} missing");
+        }
     }
 
     /// `ui/src/lib/bindings.ts` must match the Rust types. Set `UPDATE_BINDINGS=1`

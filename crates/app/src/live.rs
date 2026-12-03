@@ -63,9 +63,9 @@ pub fn our_players(live: &LiveDraft) -> Vec<PlayerSlot> {
         .iter()
         .filter(|p| p.side == live.our_side)
         .collect();
-    let mut free: Vec<Role> = Role::ALL
+    let mut free: Vec<Role> = crate::vm::ROLES
         .into_iter()
-        .filter(|r| !ours.iter().any(|p| p.role == Some((*r).into())))
+        .filter(|r| !ours.iter().any(|p| p.role == Some(*r)))
         .collect();
     free.reverse();
     ours.iter()
@@ -74,7 +74,7 @@ pub fn our_players(live: &LiveDraft) -> Vec<PlayerSlot> {
             pick_slot,
             role: p
                 .role
-                .or_else(|| free.pop().map(Into::into))
+                .or_else(|| free.pop())
                 .unwrap_or(core_model::Role::Top),
             pool: None,
         })

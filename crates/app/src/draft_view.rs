@@ -106,12 +106,12 @@ pub struct DraftView {
 
 /// Our five players in pick order, roles Top → Support, open pools.
 pub fn default_players() -> Vec<PlayerSlot> {
-    Role::ALL
+    crate::vm::ROLES
         .iter()
         .zip(1u8..)
         .map(|(&role, pick_slot)| PlayerSlot {
             pick_slot,
-            role: role.into(),
+            role,
             pool: None,
         })
         .collect()
@@ -170,7 +170,7 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
 
 fn slot_label(players: &[PlayerSlot], slot: u8) -> String {
     match players.iter().find(|p| p.pick_slot == slot) {
-        Some(p) => format!("Slot {slot} · {:?}", Role::from(p.role)),
+        Some(p) => format!("Slot {slot} · {:?}", p.role),
         None => format!("Slot {slot}"),
     }
 }
@@ -208,7 +208,7 @@ fn side_view(
             .collect()
     };
     SideView {
-        side: side.into(),
+        side,
         ours,
         bans: slots(core_model::ActionKind::Ban),
         picks: slots(core_model::ActionKind::Pick),
@@ -217,8 +217,8 @@ fn side_view(
 
 fn turn_view(s: &DraftState, t: Option<Turn>) -> Option<TurnView> {
     let t = t?;
-    let side: Side = t.side.into();
-    let kind: ActionKind = t.kind.into();
+    let side: Side = t.side;
+    let kind: ActionKind = t.kind;
     let text = if s.format == core_model::DraftFormat::RankedSolo && kind == ActionKind::Ban {
         format!("Ban phase: both teams ban ({} of 10 done)", s.actions.len())
     } else {
@@ -246,7 +246,7 @@ fn plan_view(plan: &PickPlan, champions: &Champions) -> PlanView {
         .map(|p| {
             let name = name_of(champions, &p.champion);
             let text = if p.slot == p.for_slot {
-                format!("Slot {} locks {name} ({:?})", p.slot, Role::from(p.role))
+                format!("Slot {} locks {name} ({:?})", p.slot, p.role)
             } else {
                 format!(
                     "Slot {} locks {name} for Slot {}, then trade",
@@ -257,7 +257,7 @@ fn plan_view(plan: &PickPlan, champions: &Champions) -> PlanView {
                 slot: p.slot,
                 champion: p.champion.0.clone(),
                 name,
-                role: p.role.into(),
+                role: p.role,
                 for_slot: p.for_slot,
                 text,
             }
@@ -281,7 +281,7 @@ fn plan_view(plan: &PickPlan, champions: &Champions) -> PlanView {
 /// The pick role to suggest for: the explicit filter, else the role of the player
 /// on the side to move who picks next.
 fn pick_role(s: &DraftState, role: Option<Role>) -> Option<core_model::Role> {
-    role.map(Into::into).or_else(|| {
+    role.or_else(|| {
         let slot = s.count(s.our_side, core_model::ActionKind::Pick) + 1;
         s.our_players
             .iter()
@@ -362,13 +362,13 @@ pub fn draft_view_at(
                         .collect(),
                 })
                 .collect();
-            (Some(t.side.into()), views, r.map(Into::into))
+            (Some(t.side), views, r)
         }
     };
     DraftView {
         source,
-        format: s.format.into(),
-        our_side: s.our_side.into(),
+        format: s.format,
+        our_side: s.our_side,
         blue: side_view(s, turn, core_model::Side::Blue, champions),
         red: side_view(s, turn, core_model::Side::Red, champions),
         turn: turn_view(s, turn),
@@ -381,7 +381,7 @@ pub fn draft_view_at(
             .iter()
             .map(|p| PlayerView {
                 pick_slot: p.pick_slot,
-                role: p.role.into(),
+                role: p.role,
                 pool: p
                     .pool
                     .as_ref()

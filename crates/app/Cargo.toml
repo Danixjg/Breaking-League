@@ -18,9 +18,12 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-core-model.workspace = true
+core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 lcu-client = { path = "../lcu-client" }
+video = { path = "../video", features = ["tauri"] }
+lesson = { path = "../lesson", features = ["tauri"] }
+tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["protocol-asset"] }
