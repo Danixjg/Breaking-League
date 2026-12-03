@@ -7,9 +7,12 @@
 
 mod commands;
 pub mod ddragon;
+pub mod draft_view;
+pub mod engines;
 pub mod icons;
 pub mod library;
 pub mod paths;
+pub mod sandbox;
 mod state;
 #[cfg(test)]
 mod test_support;
@@ -46,13 +49,20 @@ const BINDINGS_HEADER: &str = "// Generated from crates/app by tauri-specta. Do 
 /// Every command and event the frontend can use. The same builder serves the
 /// invoke handler and the TypeScript export, so the two can't drift.
 pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    // One TypeScript type per Rust type (no separate *_Serialize / *_Deserialize).
     tauri_specta::Builder::<tauri::Wry>::new()
+        .disable_serde_phases()
         .commands(tauri_specta::collect_commands![
             commands::app_info,
             commands::icon_index,
             commands::icon_sheets,
             commands::champion_square,
             commands::library,
+            commands::draft_suggest,
+            commands::draft_apply,
+            commands::draft_undo,
+            commands::draft_reset,
+            commands::draft_set_player,
         ])
         .events(tauri_specta::collect_events![state::SheetsReady])
 }

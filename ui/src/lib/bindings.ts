@@ -18,6 +18,18 @@ export const commands = {
 	championSquare: (champion: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("champion_square", { champion }, options),
 	/**  Every champion and Summoner's Rift item for the library screen. */
 	library: (options?: InvokeOptions) => __TAURI_INVOKE<Library>("library", undefined, options),
+	/**
+	 *  The sandbox draft with suggestions for the side to move. `role` filters pick
+	 *  suggestions (default: the role of our next picker).
+	 */
+	draftSuggest: (role: Role | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_suggest", { role }, options),
+	/**  Add a pick or ban for the side to move (Ranked bans: `side` chooses the team). */
+	draftApply: (champion: string, side: Side | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_apply", { champion, side }, options),
+	draftUndo: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_undo", undefined, options),
+	/**  Start a new sandbox draft (keeps players' roles and pools). */
+	draftReset: (format: DraftFormat, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { format, ourSide }, options),
+	/**  Set one of our players' role and champion pool (empty pool = anything). */
+	draftSetPlayer: (pickSlot: number, role: Role, pool: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_player", { pickSlot, role, pool }, options),
 };
 
 /** Events */
@@ -26,12 +38,38 @@ export const events = {
 };
 
 /* Types */
+export type ActionKind = "Ban" | "Pick";
+
 /**  What the header shows. */
 export type AppInfo = {
 	version: string,
 	data_dragon: string,
 	champions: number,
 	rift_items: number,
+};
+
+export type DraftFormat = "RankedSolo" | "Tournament";
+
+export type DraftSource = "Sandbox" | "Live";
+
+export type DraftView = {
+	source: DraftSource,
+	format: DraftFormat,
+	our_side: Side,
+	blue: SideView,
+	red: SideView,
+	turn: TurnView | null,
+	/**  Who the suggestions are for (the side whose turn it is). */
+	suggestions_for: Side | null,
+	suggestions: SuggestionView[],
+	/**  Role the pick suggestions were filtered to. */
+	suggestion_role: Role | null,
+	plan: PlanView,
+	players: PlayerView[],
+	can_undo: boolean,
+	complete: boolean,
+	/**  Suggestions come from the stub engine (draft-engine not merged yet). */
+	stub: boolean,
 };
 
 export type IconEntry = {
@@ -87,6 +125,29 @@ export type LibraryItem = {
 	group: ItemGroup,
 };
 
+export type PlanRow = {
+	slot: number,
+	champion: string,
+	name: string,
+	role: Role,
+	for_slot: number,
+	/**  "Slot 2 locks Ahri for Slot 5, then trade". */
+	text: string,
+};
+
+export type PlanView = {
+	rows: PlanRow[],
+	trades: string[],
+	notes: string[],
+};
+
+export type PlayerView = {
+	pick_slot: number,
+	role: Role,
+	/**  Champion ids; `None` = plays anything. */
+	pool: string[] | null,
+};
+
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
 
 /**
@@ -109,6 +170,25 @@ export type SheetsReady = {
 	errors: string[],
 };
 
+export type Side = "Blue" | "Red";
+
+export type SideView = {
+	side: Side,
+	ours: boolean,
+	bans: SlotView[],
+	picks: SlotView[],
+};
+
+export type SlotView = {
+	/**  Champion id once picked/banned. */
+	champion: string | null,
+	name: string | null,
+	/**  This slot is the one being filled now. */
+	active: boolean,
+	/**  For our picks: "Slot 2 · Jungle". */
+	label: string | null,
+};
+
 /**  A 48×48 icon's place on a sprite sheet (mirror of `champions::SpriteRef`). */
 export type Sprite = {
 	sheet: string,
@@ -116,6 +196,23 @@ export type Sprite = {
 	y: number,
 	w: number,
 	h: number,
+};
+
+export type SuggestionView = {
+	champion: string,
+	name: string,
+	score: number | null,
+	/**  One readable line per evidence item ("Picked or banned in 68% of games, n = 412"). */
+	evidence: string[],
+};
+
+export type TurnView = {
+	seq: number,
+	side: Side,
+	kind: ActionKind,
+	ours: boolean,
+	/**  "Blue ban 3 of 5", "Ban phase: both teams ban". */
+	text: string,
 };
 
 /* Tauri Specta runtime */

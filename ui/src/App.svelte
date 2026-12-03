@@ -2,6 +2,7 @@
   import { commands } from './lib/bindings'
   import { describe, RIOT_NOTICE } from './lib/appInfo'
   import { nav, SCREENS } from './lib/nav.svelte'
+  import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
 
@@ -27,7 +28,9 @@
   </header>
 
   <main>
-    {#if nav.current.screen === 'library'}
+    {#if nav.current.screen === 'draft'}
+      <Draft />
+    {:else if nav.current.screen === 'library'}
       <Library />
     {:else}
       <Placeholder title={SCREENS.find((s) => s.id === nav.current.screen)?.label ?? ''} note="Coming next." />

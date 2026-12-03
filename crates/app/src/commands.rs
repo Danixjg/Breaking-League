@@ -1,7 +1,9 @@
 //! Thin `#[tauri::command]` wrappers: read the state, call a pure function, return
 //! a serde type. No logic lives here. Errors are plain strings for the UI.
 
-use crate::{ddragon, icons, AppInfo, AppState};
+use crate::draft_view::{draft_view, DraftSource, DraftView};
+use crate::vm::{DraftFormat, Role, Side};
+use crate::{ddragon, engines, icons, AppInfo, AppState};
 use core_model::ChampionId;
 use tauri::State;
 
@@ -58,4 +60,73 @@ pub fn library(state: State<'_, AppState>) -> Result<crate::library::Library, St
         &*state.champions()?,
         &std::collections::BTreeMap::new(),
     ))
+}
+
+fn sandbox_view(state: &AppState, role: Option<Role>) -> Result<DraftView, String> {
+    let champions = state.champions()?;
+    let model = state.draft_model()?;
+    state.with_sandbox(|s| {
+        draft_view(
+            &s.state,
+            &model,
+            &champions,
+            DraftSource::Sandbox,
+            role,
+            engines::DRAFT_IS_STUB,
+        )
+    })
+}
+
+/// The sandbox draft with suggestions for the side to move. `role` filters pick
+/// suggestions (default: the role of our next picker).
+#[tauri::command]
+#[specta::specta]
+pub fn draft_suggest(state: State<'_, AppState>, role: Option<Role>) -> Result<DraftView, String> {
+    sandbox_view(&state, role)
+}
+
+/// Add a pick or ban for the side to move (Ranked bans: `side` chooses the team).
+#[tauri::command]
+#[specta::specta]
+pub fn draft_apply(
+    state: State<'_, AppState>,
+    champion: String,
+    side: Option<Side>,
+) -> Result<DraftView, String> {
+    let champions = state.champions()?;
+    state.with_sandbox(|s| s.apply(&champions, &champion, side))??;
+    sandbox_view(&state, None)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn draft_undo(state: State<'_, AppState>) -> Result<DraftView, String> {
+    state.with_sandbox(|s| s.undo())?;
+    sandbox_view(&state, None)
+}
+
+/// Start a new sandbox draft (keeps players' roles and pools).
+#[tauri::command]
+#[specta::specta]
+pub fn draft_reset(
+    state: State<'_, AppState>,
+    format: DraftFormat,
+    our_side: Side,
+) -> Result<DraftView, String> {
+    state.with_sandbox(|s| s.reset(format, our_side))?;
+    sandbox_view(&state, None)
+}
+
+/// Set one of our players' role and champion pool (empty pool = anything).
+#[tauri::command]
+#[specta::specta]
+pub fn draft_set_player(
+    state: State<'_, AppState>,
+    pick_slot: u8,
+    role: Role,
+    pool: Option<Vec<String>>,
+) -> Result<DraftView, String> {
+    let champions = state.champions()?;
+    state.with_sandbox(|s| s.set_player(&champions, pick_slot, role, pool))??;
+    sandbox_view(&state, None)
 }

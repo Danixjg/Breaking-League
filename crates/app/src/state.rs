@@ -1,10 +1,12 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
+use crate::engines::draft::DraftModel;
+use crate::sandbox::Sandbox;
 use crate::{ddragon, paths};
 use champions::Champions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use tauri::Manager;
 use tauri_specta::Event;
 
@@ -19,13 +21,18 @@ pub struct SheetsReady {
 pub struct AppState {
     champions: RwLock<Arc<Champions>>,
     paths: RwLock<paths::ResolvedPaths>,
+    draft_model: RwLock<Arc<DraftModel>>,
+    sandbox: Mutex<Sandbox>,
 }
 
 impl AppState {
     pub fn new(champions: Champions, paths: paths::ResolvedPaths) -> Self {
+        let model = DraftModel::stub(&champions);
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
+            draft_model: RwLock::new(Arc::new(model)),
+            sandbox: Mutex::new(Sandbox::default()),
         }
     }
 
@@ -46,6 +53,22 @@ impl AppState {
 
     pub fn cache_dir(&self) -> Result<PathBuf, String> {
         Ok(self.paths()?.cache_dir)
+    }
+
+    pub fn draft_model(&self) -> Result<Arc<DraftModel>, String> {
+        self.draft_model
+            .read()
+            .map(|m| Arc::clone(&m))
+            .map_err(|_| "draft model lock poisoned".to_string())
+    }
+
+    /// Run `f` on the sandbox while holding its lock.
+    pub fn with_sandbox<T>(&self, f: impl FnOnce(&mut Sandbox) -> T) -> Result<T, String> {
+        let mut guard = self
+            .sandbox
+            .lock()
+            .map_err(|_| "sandbox lock poisoned".to_string())?;
+        Ok(f(&mut guard))
     }
 }
 

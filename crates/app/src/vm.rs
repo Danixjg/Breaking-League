@@ -20,6 +20,17 @@ pub enum Role {
     Support,
 }
 
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ActionKind {
+    Ban,
+    Pick,
+}
+
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DraftFormat {
+    RankedSolo,
+    Tournament,
+}
 impl Role {
     pub const ALL: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
 }
@@ -41,6 +52,12 @@ macro_rules! mirror {
 
 mirror!(Side, core_model::Side, [Blue, Red]);
 mirror!(Role, core_model::Role, [Top, Jungle, Mid, Bot, Support]);
+mirror!(ActionKind, core_model::ActionKind, [Ban, Pick]);
+mirror!(
+    DraftFormat,
+    core_model::DraftFormat,
+    [RankedSolo, Tournament]
+);
 
 #[cfg(test)]
 mod tests {
