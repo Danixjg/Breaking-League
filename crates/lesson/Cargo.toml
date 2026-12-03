@@ -8,7 +8,9 @@ publish.workspace = true
 
 [features]
 # Tauri commands (`lesson::commands`). The App enables it.
-tauri = ["dep:tauri"]
+tauri = ["dep:tauri", "specta"]
+# `specta::Type` on the serde types, for tauri-specta bindings.
+specta = ["dep:specta", "core-model/specta", "video/specta"]
 
 [dependencies]
 core-model.workspace = true
@@ -16,8 +18,11 @@ video = { path = "../video" }
 serde.workspace = true
 thiserror.workspace = true
 tauri = { version = "2.13", optional = true }
+specta = { version = "=2.0.0-rc.28", features = ["derive"], optional = true }
 
 [dev-dependencies]
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+specta-typescript = "0.0.15"
 serde_json.workspace = true
 
 [lints]

@@ -69,6 +69,7 @@ impl PredictSource for NoPredictions {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Lesson {
     pub game: GameRef,
     pub focus: PlayerId,
@@ -76,6 +77,7 @@ pub struct Lesson {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Step {
     pub moment: Moment,
     /// Play from `moment.t - lead_in_s` (shorter near the start of the game).
@@ -104,6 +106,7 @@ impl Step {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Question {
     pub prompt: String,
     /// 3–4 distinct actions, always including the actual one when it's known.
@@ -112,6 +115,7 @@ pub struct Question {
 
 /// A tag as a card: title plus the numbers behind it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TagCard {
     pub code: String,
     pub title: String,
@@ -119,6 +123,7 @@ pub struct TagCard {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Reveal {
     /// What the focus player did in the next minute, and where (solid arrow).
     pub actual: Option<(MacroAction, Option<Vec2>)>,
@@ -134,6 +139,7 @@ pub struct Reveal {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LessonConfig {
     pub lead_in_s: u32,
     pub max_steps: usize,

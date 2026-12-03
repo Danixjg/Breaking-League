@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Phase {
     Ready,
     Playing,
@@ -20,6 +21,7 @@ pub enum Phase {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind")]
 pub enum RunEvent {
     Start,
@@ -40,6 +42,7 @@ pub enum RunEvent {
 /// What the UI does after a transition. Times are game seconds; the UI maps them
 /// to video time through the sync (or runs a game clock without a video).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "cue")]
 pub enum Cue {
     Play {
@@ -66,7 +69,9 @@ pub enum RunError {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LessonRun {
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub step: usize,
     pub phase: Phase,
     /// One per step; `None` = not answered (or skipped).
@@ -76,13 +81,18 @@ pub struct LessonRun {
 
 /// Shown at the end.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Score {
     /// Answers that match what happened (or, without that, what pros did most).
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub matched: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub answered: usize,
     /// Steps that asked a question.
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub questions: usize,
     /// Steps with a question that were skipped or answered differently.
+    #[cfg_attr(feature = "specta", specta(type = Vec<u32>))]
     pub rewatch: Vec<usize>,
 }
 

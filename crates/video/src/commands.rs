@@ -33,6 +33,7 @@ fn msg(e: impl std::fmt::Display) -> String {
 /// Shows the file dialog and opens the chosen recording. The asset protocol is
 /// allowed to serve that one file only. `None` if the user cancelled.
 #[tauri::command]
+#[specta::specta]
 pub async fn video_pick(
     app: AppHandle,
     svc: State<'_, VideoService>,
@@ -58,6 +59,7 @@ pub async fn video_pick(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_state(
     svc: State<'_, VideoService>,
     video_id: VideoId,
@@ -67,6 +69,7 @@ pub fn sync_state(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_add_anchor(
     svc: State<'_, VideoService>,
     video_id: VideoId,
@@ -79,16 +82,19 @@ pub fn sync_add_anchor(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_remove_anchor(
     svc: State<'_, VideoService>,
     video_id: VideoId,
     game_id: GameId,
-    index: usize,
+    index: u32,
 ) -> Result<SyncState, String> {
+    let index = usize::try_from(index).map_err(msg)?;
     svc.remove_anchor(&video_id, &game_id, index).map_err(msg)
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_set_minimap(
     svc: State<'_, VideoService>,
     video_id: VideoId,
@@ -99,6 +105,7 @@ pub fn sync_set_minimap(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_game_to_video(
     svc: State<'_, VideoService>,
     video_id: VideoId,
@@ -109,6 +116,7 @@ pub fn sync_game_to_video(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn sync_video_to_game(
     svc: State<'_, VideoService>,
     video_id: VideoId,
@@ -120,12 +128,14 @@ pub fn sync_video_to_game(
 
 /// Known events the user can pick as anchors.
 #[tauri::command]
+#[specta::specta]
 pub fn sync_candidates(timeline: Timeline) -> Vec<AnchorCandidate> {
     candidates(&timeline)
 }
 
 /// A drag over the displayed video → the rect to save, relative to the frame.
 #[tauri::command]
+#[specta::specta]
 pub fn overlay_norm_rect(
     element: Size,
     video: Size,
@@ -139,6 +149,7 @@ pub fn overlay_norm_rect(
 /// Pixel geometry for arrows and markers in one target. `bounds` defaults to the
 /// bounds seen in GRID data until the timeline carries them.
 #[tauri::command]
+#[specta::specta]
 pub fn overlay_layout(
     bounds: Option<MapBounds>,
     target: OverlayTarget,
@@ -155,6 +166,7 @@ pub fn overlay_layout(
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn overlay_card_position(
     element: Size,
     video: Size,

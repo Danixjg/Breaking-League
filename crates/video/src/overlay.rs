@@ -21,6 +21,7 @@ pub enum OverlayError {
 
 /// An arrow in map units.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MapArrow {
     pub from: Vec2,
     pub to: Vec2,
@@ -29,12 +30,14 @@ pub struct MapArrow {
 
 /// Something drawn at a map position (a portrait, an event marker), by key.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MapMarker {
     pub key: String,
     pub at: Vec2,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PlacedMarker {
     pub key: String,
     pub at: Point,
@@ -42,6 +45,7 @@ pub struct PlacedMarker {
 
 /// Pixel geometry for one target.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OverlayLayout {
     pub target: Rect,
     /// Map units → pixels, for anything the UI places itself.
@@ -52,6 +56,7 @@ pub struct OverlayLayout {
 
 /// Which rectangle a layout is for.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind")]
 pub enum OverlayTarget {
     /// Our own minimap, e.g. a 320×320 canvas next to the video.

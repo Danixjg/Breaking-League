@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const STALE_POSITION_S: u32 = 10;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Portrait {
     pub player: PlayerId,
     pub champion: ChampionId,

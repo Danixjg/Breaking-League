@@ -24,6 +24,7 @@ pub enum StoreError {
 
 /// Identifies a recording by content, so renaming or moving it keeps its sync.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(transparent)]
 pub struct VideoId(pub String);
 
@@ -57,6 +58,7 @@ pub fn read_ends(path: &Path) -> io::Result<(Vec<u8>, Vec<u8>, u64)> {
 
 /// Everything saved for one recording of one game.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SyncRecord {
     pub video: VideoId,
     pub game: GameId,

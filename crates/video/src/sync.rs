@@ -29,12 +29,14 @@ pub enum SyncError {
 ///
 /// The invariant is checked on every change and when deserializing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(try_from = "RawSync")]
 pub struct VideoSync {
     anchors: Vec<(f64, u32)>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 struct RawSync {
     anchors: Vec<(f64, u32)>,
 }
@@ -62,7 +64,9 @@ impl TryFrom<RawSync> for VideoSync {
 
 /// How far one anchor is from where the other anchors put it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Residual {
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub index: usize,
     pub video_s: f64,
     pub game_t: u32,
@@ -75,6 +79,7 @@ pub struct Residual {
 /// UI without a round trip: `game = g_ref + (video - v_ref) * slope` for
 /// `v_from <= video < v_to` (`None` = unbounded).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Segment {
     pub v_from: Option<f64>,
     pub v_to: Option<f64>,
