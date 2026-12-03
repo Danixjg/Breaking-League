@@ -1,0 +1,186 @@
+# Damage profile per champion, keyed by Data Dragon id. Used by itemization
+# (specs/03-draft.md). Seeded from Data Dragon tags (shown after each line),
+# then reviewed by hand. Update with the patch and keep diffs reviewable.
+#
+# class:     magic | physical | mixed | utility  (main damage a team must itemize against)
+# sustain:   strong healing / lifesteal (counts towards healing_heavy)
+# tank:      frontline tank
+# marksman:  ranged auto-attack carry (counts as crit_carry)
+# Locke is a new champion: tags-only guess, not reviewed yet.
+
+patch = "16.23.1"
+
+[champions]
+Aatrox = { class = "physical", sustain = true } # Fighter
+Ahri = { class = "magic" } # Mage, Assassin
+Akali = { class = "magic" } # Assassin
+Akshan = { class = "physical" } # Marksman, Assassin
+Alistar = { class = "utility", tank = true } # Tank, Support
+Ambessa = { class = "physical" } # Fighter, Assassin
+Amumu = { class = "magic", tank = true } # Tank, Support
+Anivia = { class = "magic" } # Mage
+Annie = { class = "magic" } # Mage, Support
+Aphelios = { class = "physical", marksman = true } # Marksman
+Ashe = { class = "physical", marksman = true } # Marksman, Support
+AurelionSol = { class = "magic" } # Mage
+Aurora = { class = "magic" } # Mage, Assassin
+Azir = { class = "magic" } # Mage, Marksman
+Bard = { class = "utility" } # Support, Mage
+Belveth = { class = "physical", sustain = true } # Fighter
+Blitzcrank = { class = "utility", tank = true } # Tank, Support
+Brand = { class = "magic" } # Mage, Support
+Braum = { class = "utility", tank = true } # Tank, Support
+Briar = { class = "physical", sustain = true } # Fighter, Assassin
+Caitlyn = { class = "physical", marksman = true } # Marksman
+Camille = { class = "physical" } # Fighter, Assassin
+Cassiopeia = { class = "magic" } # Mage
+Chogath = { class = "magic", tank = true } # Tank, Mage
+Corki = { class = "mixed" } # Marksman, Mage
+Darius = { class = "physical" } # Fighter, Tank
+Diana = { class = "magic" } # Fighter, Assassin
+DrMundo = { class = "physical", sustain = true, tank = true } # Tank, Fighter
+Draven = { class = "physical", marksman = true } # Marksman
+Ekko = { class = "magic" } # Assassin, Mage
+Elise = { class = "magic" } # Assassin, Mage
+Evelynn = { class = "magic" } # Assassin, Mage
+Ezreal = { class = "physical", marksman = true } # Marksman, Mage
+Fiddlesticks = { class = "magic", sustain = true } # Mage, Support
+Fiora = { class = "physical" } # Fighter, Assassin
+Fizz = { class = "magic" } # Assassin, Fighter
+Galio = { class = "magic", tank = true } # Tank, Mage
+Gangplank = { class = "physical" } # Fighter
+Garen = { class = "physical" } # Fighter, Tank
+Gnar = { class = "physical" } # Fighter, Tank
+Gragas = { class = "magic", tank = true } # Fighter, Mage
+Graves = { class = "physical" } # Marksman
+Gwen = { class = "magic", sustain = true } # Fighter
+Hecarim = { class = "physical" } # Fighter, Tank
+Heimerdinger = { class = "magic" } # Mage, Support
+Hwei = { class = "magic" } # Mage, Support
+Illaoi = { class = "physical", sustain = true } # Fighter, Tank
+Irelia = { class = "physical", sustain = true } # Fighter, Assassin
+Ivern = { class = "utility" } # Support, Mage
+Janna = { class = "utility" } # Support, Mage
+JarvanIV = { class = "physical" } # Fighter, Tank
+Jax = { class = "mixed" } # Fighter
+Jayce = { class = "physical" } # Fighter, Marksman
+Jhin = { class = "physical", marksman = true } # Marksman, Mage
+Jinx = { class = "physical", marksman = true } # Marksman
+KSante = { class = "physical", tank = true } # Tank, Fighter
+Kaisa = { class = "mixed", marksman = true } # Marksman, Mage
+Kalista = { class = "physical", marksman = true } # Marksman
+Karma = { class = "utility" } # Mage, Support
+Karthus = { class = "magic" } # Mage
+Kassadin = { class = "magic" } # Assassin, Mage
+Katarina = { class = "mixed" } # Assassin, Mage
+Kayle = { class = "mixed" } # Marksman, Mage
+Kayn = { class = "physical", sustain = true } # Fighter, Assassin
+Kennen = { class = "magic" } # Mage
+Khazix = { class = "physical" } # Assassin
+Kindred = { class = "physical", marksman = true } # Marksman
+Kled = { class = "physical" } # Fighter
+KogMaw = { class = "mixed", marksman = true } # Marksman, Mage
+Leblanc = { class = "magic" } # Assassin, Mage
+LeeSin = { class = "physical" } # Fighter, Assassin
+Leona = { class = "utility", tank = true } # Tank, Support
+Lillia = { class = "magic" } # Fighter, Mage
+Lissandra = { class = "magic" } # Mage
+Locke = { class = "mixed" } # Assassin, Mage
+Lucian = { class = "physical", marksman = true } # Marksman, Assassin
+Lulu = { class = "utility" } # Support, Mage
+Lux = { class = "magic" } # Mage, Support
+Malphite = { class = "magic", tank = true } # Tank, Mage
+Malzahar = { class = "magic" } # Mage
+Maokai = { class = "utility", tank = true } # Tank, Support
+MasterYi = { class = "physical" } # Fighter, Assassin
+Mel = { class = "magic" } # Mage, Support
+Milio = { class = "utility", sustain = true } # Support, Mage
+MissFortune = { class = "physical", marksman = true } # Marksman, Mage
+MonkeyKing = { class = "physical" } # Fighter, Tank
+Mordekaiser = { class = "magic" } # Fighter, Mage
+Morgana = { class = "magic" } # Support, Mage
+Naafiri = { class = "physical" } # Assassin, Fighter
+Nami = { class = "utility", sustain = true } # Support, Mage
+Nasus = { class = "physical", sustain = true } # Fighter, Tank
+Nautilus = { class = "utility", tank = true } # Tank, Support
+Neeko = { class = "magic" } # Mage, Support
+Nidalee = { class = "magic" } # Assassin, Mage
+Nilah = { class = "physical", marksman = true } # Fighter, Assassin
+Nocturne = { class = "physical" } # Fighter, Assassin
+Nunu = { class = "magic", tank = true } # Tank, Mage
+Olaf = { class = "physical", sustain = true } # Fighter, Tank
+Orianna = { class = "magic" } # Mage, Support
+Ornn = { class = "physical", tank = true } # Tank
+Pantheon = { class = "physical" } # Fighter, Assassin
+Poppy = { class = "physical", tank = true } # Tank, Fighter
+Pyke = { class = "physical" } # Support, Assassin
+Qiyana = { class = "physical" } # Assassin
+Quinn = { class = "physical" } # Marksman, Assassin
+Rakan = { class = "utility" } # Support
+Rammus = { class = "physical", tank = true } # Tank
+RekSai = { class = "physical" } # Fighter, Tank
+Rell = { class = "utility", tank = true } # Tank, Support
+Renata = { class = "utility" } # Support, Mage
+Renekton = { class = "physical", sustain = true } # Fighter, Tank
+Rengar = { class = "physical" } # Assassin, Fighter
+Riven = { class = "physical" } # Fighter, Assassin
+Rumble = { class = "magic" } # Fighter, Mage
+Ryze = { class = "magic" } # Mage
+Samira = { class = "physical", marksman = true } # Marksman, Assassin
+Sejuani = { class = "utility", tank = true } # Tank
+Senna = { class = "physical" } # Support, Marksman
+Seraphine = { class = "magic", sustain = true } # Support, Mage
+Sett = { class = "physical" } # Fighter, Tank
+Shaco = { class = "physical" } # Assassin
+Shen = { class = "physical", tank = true } # Tank
+Shyvana = { class = "mixed" } # Fighter, Tank
+Singed = { class = "magic" } # Tank, Mage
+Sion = { class = "physical", tank = true } # Tank, Fighter
+Sivir = { class = "physical", marksman = true } # Marksman
+Skarner = { class = "physical", tank = true } # Tank, Fighter
+Smolder = { class = "physical", marksman = true } # Marksman, Mage
+Sona = { class = "utility", sustain = true } # Support, Mage
+Soraka = { class = "utility", sustain = true } # Support, Mage
+Swain = { class = "magic", sustain = true } # Mage, Support
+Sylas = { class = "magic", sustain = true } # Mage, Assassin
+Syndra = { class = "magic" } # Mage
+TahmKench = { class = "utility", tank = true } # Tank, Support
+Taliyah = { class = "magic" } # Mage, Support
+Talon = { class = "physical" } # Assassin
+Taric = { class = "utility", sustain = true } # Support, Tank
+Teemo = { class = "magic" } # Marksman, Mage
+Thresh = { class = "utility" } # Support, Tank
+Tristana = { class = "physical", marksman = true } # Marksman, Assassin
+Trundle = { class = "physical", sustain = true } # Fighter, Tank
+Tryndamere = { class = "physical" } # Fighter, Assassin
+TwistedFate = { class = "magic" } # Mage, Marksman
+Twitch = { class = "physical", marksman = true } # Marksman, Assassin
+Udyr = { class = "physical", sustain = true } # Fighter, Tank
+Urgot = { class = "physical" } # Fighter, Tank
+Varus = { class = "physical", marksman = true } # Marksman, Mage
+Vayne = { class = "physical", marksman = true } # Marksman, Assassin
+Veigar = { class = "magic" } # Mage
+Velkoz = { class = "magic" } # Mage, Support
+Vex = { class = "magic" } # Mage
+Vi = { class = "physical" } # Fighter, Assassin
+Viego = { class = "physical", sustain = true } # Fighter, Assassin
+Viktor = { class = "magic" } # Mage
+Vladimir = { class = "magic", sustain = true } # Mage, Fighter
+Volibear = { class = "physical", sustain = true } # Fighter, Tank
+Warwick = { class = "physical", sustain = true } # Fighter, Tank
+Xayah = { class = "physical", marksman = true } # Marksman
+Xerath = { class = "magic" } # Mage, Support
+XinZhao = { class = "physical" } # Fighter, Tank
+Yasuo = { class = "physical" } # Fighter, Assassin
+Yone = { class = "physical" } # Fighter, Assassin
+Yorick = { class = "physical", sustain = true } # Fighter, Tank
+Yunara = { class = "physical", marksman = true } # Marksman
+Yuumi = { class = "utility", sustain = true } # Support, Mage
+Zaahen = { class = "physical" } # Fighter
+Zac = { class = "magic", sustain = true, tank = true } # Tank, Fighter
+Zed = { class = "physical" } # Assassin
+Zeri = { class = "physical", marksman = true } # Marksman
+Ziggs = { class = "magic" } # Mage
+Zilean = { class = "utility" } # Support, Mage
+Zoe = { class = "magic" } # Mage
+Zyra = { class = "magic" } # Mage, Support

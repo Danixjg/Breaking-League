@@ -711,7 +711,11 @@ dependencies = [
 name = "draft-engine"
 version = "0.1.0"
 dependencies = [
+ "champions",
  "core-model",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1552,7 +1556,12 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 name = "itemization"
 version = "0.1.0"
 dependencies = [
+ "champions",
  "core-model",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

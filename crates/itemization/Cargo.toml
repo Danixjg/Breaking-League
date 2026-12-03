@@ -8,6 +8,14 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+champions.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+# Parses the hand-tagged damage table (data/damage.toml).
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true
