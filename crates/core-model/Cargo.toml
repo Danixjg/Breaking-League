@@ -6,8 +6,14 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# `specta::Type` on every public type, for tauri-specta bindings (video, lesson, app).
+specta = ["dep:specta"]
+
 [dependencies]
 serde.workspace = true
+# Same pin as the app crate's tauri-specta stack.
+specta = { version = "=2.0.0-rc.28", features = ["derive"], optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
