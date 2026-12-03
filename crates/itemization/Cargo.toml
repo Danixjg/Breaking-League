@@ -7,7 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Model files in .cache/ (save/load).
+serde_json.workspace = true
 core-model.workspace = true
+champions.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+# Parses the hand-tagged damage table (data/damage.toml).
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+# Test-only stopgap GRID reader (draft-engine/tests/support/grid_lite.rs) until grid-adapter lands.
+ruzstd = "0.9"
 
 [lints]
 workspace = true
