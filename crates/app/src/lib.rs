@@ -8,10 +8,12 @@
 mod commands;
 pub mod ddragon;
 pub mod icons;
+pub mod library;
 pub mod paths;
 mod state;
 #[cfg(test)]
 mod test_support;
+pub mod vm;
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +52,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::icon_index,
             commands::icon_sheets,
             commands::champion_square,
+            commands::library,
         ])
         .events(tauri_specta::collect_events![state::SheetsReady])
 }

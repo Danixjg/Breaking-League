@@ -16,6 +16,8 @@ export const commands = {
 	iconSheets: (options?: InvokeOptions) => __TAURI_INVOKE<IconSheets>("icon_sheets", undefined, options),
 	/**  Path of a champion's 120×120 square (for portraits ≥ 64 px), downloaded on first use. */
 	championSquare: (champion: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("champion_square", { champion }, options),
+	/**  Every champion and Summoner's Rift item for the library screen. */
+	library: (options?: InvokeOptions) => __TAURI_INVOKE<Library>("library", undefined, options),
 };
 
 /** Events */
@@ -55,6 +57,37 @@ export type IconSheets = {
 	/**  Sheets not downloaded yet: icons on them render as initials. */
 	missing: string[],
 };
+
+/**  Display groups, in the order the library shows them. */
+export type ItemGroup = "Finished" | "Boots" | "Component" | "Starter";
+
+export type Library = {
+	version: string,
+	champions: LibraryChampion[],
+	items: LibraryItem[],
+	/**  Every champion class, sorted, for the filter. */
+	tags: string[],
+	/**  True when `roles` are filled (the role filter is shown only then). */
+	has_roles: boolean,
+};
+
+export type LibraryChampion = {
+	id: string,
+	name: string,
+	/**  Data Dragon classes ("Fighter", "Mage", …). */
+	tags: string[],
+	/**  Roles seen in pro play (from the draft model); empty until it is loaded. */
+	roles: Role[],
+};
+
+export type LibraryItem = {
+	id: string,
+	name: string,
+	gold: number,
+	group: ItemGroup,
+};
+
+export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
 
 /**
  *  A cached sprite sheet. `path` is an absolute file path; the frontend turns it into

@@ -49,3 +49,13 @@ pub async fn champion_square(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Every champion and Summoner's Rift item for the library screen.
+#[tauri::command]
+#[specta::specta]
+pub fn library(state: State<'_, AppState>) -> Result<crate::library::Library, String> {
+    Ok(crate::library::library(
+        &*state.champions()?,
+        &std::collections::BTreeMap::new(),
+    ))
+}
