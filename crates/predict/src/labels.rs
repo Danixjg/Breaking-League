@@ -1,14 +1,16 @@
 //! What a player actually did in `(t, t + 60]` (specs/05-predict.md, Labels).
 //!
 //! First matching rule wins: Objective, Fight, Rotate, Vision, Farm; no match
-//! drops the sample. **Poke is never produced**: GRID's `damageDealtTargets`
+//! drops the sample. GRID refreshes CS and vision only with full states (a few
+//! per game), so the Vision and Farm rules use values interpolated between
+//! refreshes ([`interpolated_stat`]); after the last refresh they hold. **Poke is never produced**: GRID's `damageDealtTargets`
 //! is always empty and there are no `player-damaged-player` events, so
 //! `damage_dealt` (which includes minions and monsters) can't be split into
 //! champion damage. Checked on series 2748702, 2754536, 2885343, 2980509.
 
 use crate::view::{
-    involved_in_kill, mean, objective_location, player_frame, position_at, position_samples,
-    respawn_estimate, within, Roster, View,
+    interpolated_stat, involved_in_kill, mean, objective_location, player_frame, position_at,
+    position_samples, respawn_estimate, stat_refreshes, within, Roster, View,
 };
 use crate::zones::{Zone, Zones};
 use core_model::{GameEvent, MacroAction, Objective, PlayerId, Timeline, Vec2};
@@ -73,7 +75,7 @@ pub fn label(
     let end_frame = view.frame_at(end)?;
     let side = roster.side(player)?;
     let p0 = player_frame(start_frame, player)?;
-    let p1 = player_frame(end_frame, player)?;
+    player_frame(end_frame, player)?;
     let samples = position_samples(view, player, t as f32 - 90.0, end as f32 + 90.0);
 
     // Deaths of this player in the window (for "can't be near it while dead").
@@ -155,8 +157,21 @@ pub fn label(
         .or(p0.position)
         .map(|p| zones.anchor(zones.zone_of(p)));
 
+    // CS and vision only refresh a few times per game in GRID: estimate the
+    // change over the window by interpolating between refreshes.
+    let refreshes = stat_refreshes(view.frames);
+    let delta = |stat: fn(&core_model::PlayerFrame) -> f32| -> f32 {
+        match (
+            interpolated_stat(&refreshes, player, t, stat),
+            interpolated_stat(&refreshes, player, end, stat),
+        ) {
+            (Some(a), Some(b)) => b - a,
+            _ => 0.0,
+        }
+    };
+
     // 4. Vision.
-    if p1.vision_score - p0.vision_score >= VISION_MIN {
+    if delta(|p| p.vision_score) >= VISION_MIN {
         return Some(Label {
             action: MacroAction::Vision,
             target: here,
@@ -166,7 +181,7 @@ pub fn label(
     // 5. Poke: not separable in GRID data (see module docs).
 
     // 6. Farm.
-    if p1.cs.saturating_sub(p0.cs) >= CS_MIN {
+    if delta(|p| p.cs as f32) >= CS_MIN as f32 - 1e-3 {
         return Some(Label {
             action: MacroAction::Farm,
             target: here,
@@ -408,6 +423,51 @@ mod tests {
             kill(350, "b3", "r4", &[], z.anchor(Zone::BotRiver)),
         );
         assert_eq!(action(&tl, &rec, "b3", 300), Some(MacroAction::Fight));
+    }
+
+    /// GRID refreshes CS and vision only with full states (a few per game), so
+    /// a minute between two refreshes shows no change in the frames.
+    fn snapshot_stats(tl: &mut Timeline, every_min: u32, cs_per_min: u32, vis_per_min: f32) {
+        for f in tl.frames.iter_mut() {
+            let m = f.t / 60;
+            let known = m - m % every_min;
+            for p in f.players.iter_mut() {
+                p.cs = known * cs_per_min;
+                p.vision_score = known as f32 * vis_per_min;
+                p.xp = known * 400;
+                p.damage_dealt = known * 1000;
+            }
+        }
+    }
+
+    #[test]
+    fn farm_between_stat_refreshes_is_interpolated() {
+        let (mut tl, rec) = setup();
+        snapshot_stats(&mut tl, 5, 6, 0.0);
+        // Minute 6-7: frames show no CS change, but 30 CS came in over minutes 5-10.
+        let (a, b) = (pf_mut(&mut tl, 360, "b1").cs, pf_mut(&mut tl, 420, "b1").cs);
+        assert_eq!(a, b);
+        assert_eq!(action(&tl, &rec, "b1", 360), Some(MacroAction::Farm));
+        // Too slow to farm: 1 CS a minute.
+        snapshot_stats(&mut tl, 5, 1, 0.0);
+        assert_eq!(action(&tl, &rec, "b1", 360), None);
+    }
+
+    #[test]
+    fn vision_between_stat_refreshes_is_interpolated() {
+        let (mut tl, rec) = setup();
+        snapshot_stats(&mut tl, 5, 0, 2.0);
+        assert_eq!(action(&tl, &rec, "b5", 360), Some(MacroAction::Vision));
+        snapshot_stats(&mut tl, 5, 0, 1.0);
+        assert_eq!(action(&tl, &rec, "b5", 360), None);
+    }
+
+    #[test]
+    fn after_the_last_refresh_stats_hold() {
+        let (mut tl, rec) = setup();
+        // Last refresh at 15:00, game frames run to 20:00.
+        snapshot_stats(&mut tl, 15, 6, 0.0);
+        assert_eq!(action(&tl, &rec, "b1", 960), None);
     }
 
     #[test]
