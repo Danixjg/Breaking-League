@@ -12,6 +12,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 bincode = { version = "2", default-features = false, features = ["std", "serde"] }
+# The `train` binary reads GRID through grid-adapter and finds the data folder via champions.
+grid-adapter = { path = "../grid-adapter" }
+champions.workspace = true
 
 [lints]
 workspace = true

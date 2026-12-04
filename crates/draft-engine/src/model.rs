@@ -1,7 +1,7 @@
 //! The scoring core: champion statistics from game 1 of each valid training
 //! series, and the value `v(c)` of a champion for one side of a draft.
 
-use crate::state::DraftState;
+use crate::state::{is_skipped_ban, DraftState};
 use champions::Champions;
 use core_model::split::is_test;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, Side};
@@ -147,6 +147,9 @@ impl DraftModel {
             n += 1;
             let actions = &g.draft.actions;
             for (i, a) in actions.iter().enumerate() {
+                if is_skipped_ban(a) {
+                    continue;
+                }
                 let st = stats.entry(a.champion.clone()).or_default();
                 match a.kind {
                     ActionKind::Ban => st.bans += 1,
@@ -157,7 +160,7 @@ impl DraftModel {
                         }
                         let later: BTreeSet<&ChampionId> = actions[i + 1..]
                             .iter()
-                            .filter(|b| b.side != a.side)
+                            .filter(|b| b.side != a.side && !is_skipped_ban(b))
                             .map(|b| &b.champion)
                             .collect();
                         let r = responses.entry(a.champion.clone()).or_default();

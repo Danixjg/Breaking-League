@@ -80,6 +80,9 @@ fn items_resolve_by_grid_name() {
         ("Plated Steelcaps", 3047),
         ("kaenic rookern", 2504),
         ("Stealth Ward", 3340),
+        // Renamed items: GRID still reports the old names (alias table).
+        ("Luden's Companion", 6655),
+        ("Unleashed Teleport", 1220),
     ];
     for (name, id) in cases {
         assert_eq!(

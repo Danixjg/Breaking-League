@@ -57,6 +57,14 @@ const RANKED_SOLO: [(Side, ActionKind); 20] = [
     (Red, Pick),
 ];
 
+/// Champion id of a skipped ban (no champion chosen; LCU reports champion 0).
+pub const NO_BAN: &str = "";
+
+/// `true` for a ban turn that was used without banning a champion.
+pub fn is_skipped_ban(a: &DraftAction) -> bool {
+    a.kind == Ban && a.champion.0 == NO_BAN
+}
+
 /// Number of bans per side in Ranked Solo's simultaneous ban phase.
 const RANKED_BANS_PER_SIDE: usize = 5;
 
@@ -85,6 +93,8 @@ pub enum DraftError {
     WrongTurn { expected: Turn },
     #[error("{0} is already picked, banned or locked")]
     Unavailable(ChampionId),
+    #[error("a pick needs a champion")]
+    NoChampion,
 }
 
 /// One of our players. `pick_slot` is 1-based (1 = our first pick).
@@ -165,9 +175,13 @@ impl DraftState {
             .count()
     }
 
-    /// Picked, banned or locked.
+    /// Picked, banned or locked. (A skipped ban takes nothing.)
     pub fn is_unavailable(&self, c: &ChampionId) -> bool {
-        self.locked.contains(c) || self.actions.iter().any(|a| &a.champion == c)
+        self.locked.contains(c)
+            || self
+                .actions
+                .iter()
+                .any(|a| &a.champion == c && !is_skipped_ban(a))
     }
 
     /// Champions picked by `side`, in order.
@@ -179,7 +193,14 @@ impl DraftState {
             .collect()
     }
 
-    /// Records an action after checking turn order and availability.
+    /// Uses `side`'s ban turn without banning anyone (timeout, or "no ban" in
+    /// ranked). Recorded as a ban of [`NO_BAN`].
+    pub fn skip_ban(&mut self, side: Side) -> Result<DraftAction, DraftError> {
+        self.apply(side, Ban, ChampionId(NO_BAN.into()))
+    }
+
+    /// Records an action after checking turn order and availability. A ban of
+    /// [`NO_BAN`] is a skipped ban; a pick must name a champion.
     pub fn apply(
         &mut self,
         side: Side,
@@ -190,7 +211,11 @@ impl DraftState {
         if !self.allowed(side, kind, expected) {
             return Err(DraftError::WrongTurn { expected });
         }
-        if self.is_unavailable(&champion) {
+        if champion.0 == NO_BAN {
+            if kind == Pick {
+                return Err(DraftError::NoChampion);
+            }
+        } else if self.is_unavailable(&champion) {
             return Err(DraftError::Unavailable(champion));
         }
         let action = DraftAction {

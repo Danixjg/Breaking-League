@@ -171,6 +171,42 @@ fn overlapping_windows_merge_and_keep_the_larger_trigger() {
 }
 
 #[test]
+fn merged_moment_keeps_the_tags_of_every_trigger() {
+    // Blue takes a tower at 600 and red takes one at 610: one merged window, one trade.
+    let tl = Builder::new(1200)
+        .event(objective(600, Objective::Tower, Side::Blue, v(1.0, 1.0)))
+        .event(objective(
+            610,
+            Objective::Tower,
+            Side::Red,
+            v(14000.0, 14000.0),
+        ))
+        .build();
+    let m = detect(&tl, &record(), &ReviewConfig::default());
+    assert_eq!(m.len(), 1);
+    // CROSS_MAP_TRADE comes from both objectives; it appears once.
+    let trades = m[0]
+        .tags
+        .iter()
+        .filter(|t| t.code == "CROSS_MAP_TRADE")
+        .count();
+    assert_eq!(trades, 1, "{:?}", m[0].tags);
+}
+
+#[test]
+fn windows_that_only_touch_do_not_merge() {
+    // Windows (555, 615) and (615, 675): they meet at 615 but do not overlap.
+    let tl = Builder::new(1200)
+        .event(objective(600, Objective::Tower, Side::Blue, v(1.0, 1.0)))
+        .event(objective(660, Objective::Tower, Side::Blue, v(2.0, 2.0)))
+        .build();
+    let m = detect(&tl, &record(), &ReviewConfig::default());
+    assert_eq!(m.len(), 2);
+    assert_eq!(m[0].window, (555, 615));
+    assert_eq!(m[1].window, (615, 675));
+}
+
+#[test]
 fn separate_windows_stay_separate() {
     let tl = Builder::new(1200)
         .event(objective(600, Objective::Tower, Side::Blue, v(1.0, 1.0)))

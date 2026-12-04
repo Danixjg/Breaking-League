@@ -21,6 +21,9 @@ pub struct ReviewConfig {
 
     /// Positions older than this are unknown (never guess).
     pub max_position_age_s: u32,
+    /// Upper bound on how far a champion moves per second (units/s), for positions
+    /// observed a few seconds away from the asked time.
+    pub max_move_speed: f32,
     /// Lower bound of the respawn timer per level (index 0 = level 1), in seconds.
     /// Used only to prove a player is still dead; the real timer is never shorter.
     pub min_respawn_s: [u32; 18],
@@ -37,12 +40,18 @@ pub struct ReviewConfig {
     pub setup_window_s: u32,
     /// CROSS_MAP_TRADE: max time between the two objectives.
     pub cross_map_window_s: u32,
+    /// CROSS_MAP_TRADE: objectives closer than this (both positions known) are one
+    /// place, e.g. both teams splitting Void Grubs from one pit: not a trade.
+    pub cross_map_min_distance: f32,
     /// THROW_AFTER_LEAD: minimum team gold lead before the fight.
     pub throw_lead_gold: u32,
     /// THROW_AFTER_LEAD: minimum drop in that lead.
     pub throw_swing_gold: u32,
     /// ISOLATED_DEATH: every living teammate is further than this.
     pub isolated_radius: f32,
+    /// ISOLATED_DEATH: enemies credited with the kill (killer + assists), at least.
+    /// One is a lost duel, not being caught alone.
+    pub isolated_min_attackers: usize,
     /// LATE_ROTATION: radius around the fight centre.
     pub rotation_radius: f32,
 
@@ -107,6 +116,7 @@ impl Default for ReviewConfig {
             fight_min_kills: 2,
             solo_isolation_s: 10,
             max_position_age_s: 10,
+            max_move_speed: 400.0,
             // Base respawn timers, rounded down; late-game scaling only makes them longer.
             min_respawn_s: [
                 6, 6, 8, 8, 10, 12, 16, 21, 26, 32, 35, 37, 40, 42, 45, 47, 50, 52,
@@ -117,9 +127,11 @@ impl Default for ReviewConfig {
             setup_radius: 3000.0,
             setup_window_s: 30,
             cross_map_window_s: 30,
+            cross_map_min_distance: 3000.0,
             throw_lead_gold: 2000,
             throw_swing_gold: 1500,
             isolated_radius: 4000.0,
+            isolated_min_attackers: 2,
             rotation_radius: 2500.0,
             objective_gold: ObjectiveGold::default(),
         }

@@ -43,6 +43,52 @@ impl<'a> View<'a> {
     }
 }
 
+/// Frames at which player stats were refreshed. GRID sends CS, XP, vision and
+/// damage only with full states (a few per game), so frames between two
+/// refreshes repeat the old values. A refresh is the first frame, or any frame
+/// where some player's CS, XP, vision or damage differs from the frame before.
+pub fn stat_refreshes(frames: &[Frame]) -> Vec<&Frame> {
+    let key = |f: &Frame| -> Vec<(u32, u32, u32, u32)> {
+        f.players
+            .iter()
+            .map(|p| (p.cs, p.xp, p.vision_score.to_bits(), p.damage_dealt))
+            .collect()
+    };
+    let mut out: Vec<&Frame> = Vec::new();
+    let mut last = None;
+    for f in frames {
+        let k = key(f);
+        if last.as_ref() != Some(&k) {
+            out.push(f);
+            last = Some(k);
+        }
+    }
+    out
+}
+
+/// `stat` of `player` at time `t`, linearly interpolated between the stat
+/// refreshes around `t` (held after the last one). Reads frames after `t`:
+/// for labels only, never for features.
+pub fn interpolated_stat(
+    refreshes: &[&Frame],
+    player: &PlayerId,
+    t: u32,
+    stat: impl Fn(&PlayerFrame) -> f32,
+) -> Option<f32> {
+    let value = |f: &Frame| player_frame(f, player).map(&stat);
+    let after = refreshes.partition_point(|f| f.t <= t);
+    let before = refreshes.get(after.checked_sub(1)?)?;
+    let v0 = value(before)?;
+    match refreshes.get(after) {
+        None => Some(v0),
+        Some(next) => {
+            let v1 = value(next)?;
+            let w = (t - before.t) as f32 / (next.t - before.t) as f32;
+            Some(v0 + (v1 - v0) * w)
+        }
+    }
+}
+
 pub fn player_frame<'a>(frame: &'a Frame, player: &PlayerId) -> Option<&'a PlayerFrame> {
     frame.players.iter().find(|p| &p.player == player)
 }

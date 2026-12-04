@@ -134,6 +134,48 @@ fn rolled_back_game_is_dropped() {
 }
 
 #[test]
+fn undone_draft_actions_are_removed() {
+    let undo = |pick: bool, team: &str, champ: &str| {
+        let mut e = draft_action("g1", team, pick, champ);
+        let kind = if pick {
+            "team-!picked-character"
+        } else {
+            "team-!banned-character"
+        };
+        e["type"] = json!(kind);
+        e["action"] = json!(if pick { "!picked" } else { "!banned" });
+        e
+    };
+    // The draft comes before `series-started-game`.
+    let mut ev = vec![started_feed()];
+    let draft = full_draft("g1");
+    ev.extend(draft[..7].iter().cloned()); // ... first blue pick: Garen
+    ev.push(draft_action("g1", RED, true, "Teemo")); // a misclick
+    ev.push(undo(true, RED, "Teemo"));
+    ev.push(draft_action("g1", BLUE, false, "Zoe")); // a ban put back
+    ev.push(undo(false, BLUE, "Zoe"));
+    ev.extend(draft[7..].iter().cloned());
+    ev.push(started_game("g1"));
+    // A rollback of the next game that GRID files under this one: ignored.
+    ev.push(undo(false, RED, "Ahri"));
+    ev.push(team_won("g1", BLUE, 1800));
+    ev.push(full_state(&[("g1", true, 1800, Some(BLUE))], true));
+    let series = read_series(SERIES, FeedReader::new(Cursor::new(feed(ev))), &champs()).unwrap();
+    let g = &series.sessions[0].games[0];
+    let champs: Vec<&str> = g
+        .draft
+        .actions
+        .iter()
+        .map(|a| a.champion.0.as_str())
+        .collect();
+    assert_eq!(g.draft.actions.len(), 20, "{champs:?}");
+    assert!(!champs.contains(&"Teemo") && !champs.contains(&"Zoe"));
+    let seqs: Vec<u8> = g.draft.actions.iter().map(|a| a.seq).collect();
+    assert_eq!(seqs, (0..20).collect::<Vec<u8>>());
+    assert_eq!(g.draft.actions[7].champion.0, "Darius");
+}
+
+#[test]
 fn second_session_is_separate_and_keeps_its_own_valid_flag() {
     let mut ev = one_game_feed();
     ev.push(started_feed());

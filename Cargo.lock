@@ -2051,8 +2051,10 @@ name = "moments"
 version = "0.1.0"
 dependencies = [
  "core-model",
+ "grid-adapter",
  "serde",
  "serde_json",
+ "specta",
  "thiserror 2.0.21",
 ]
 
@@ -2572,7 +2574,9 @@ name = "predict"
 version = "0.1.0"
 dependencies = [
  "bincode",
+ "champions",
  "core-model",
+ "grid-adapter",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

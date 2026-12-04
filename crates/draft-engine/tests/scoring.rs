@@ -5,7 +5,7 @@ mod synth;
 
 use champions::Champions;
 use core_model::{ActionKind, DraftFormat, Role, Side};
-use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, PlayerSlot};
+use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, PlayerSlot, NO_BAN};
 use synth::*;
 
 fn base() -> Champions {
@@ -51,6 +51,35 @@ fn train_counts_only_valid_game_one_training_series() {
     assert_eq!(m.games(), 50);
     assert_eq!(m.presence(&c("Zed")), 0.0);
     assert!(m.presence(&c("Azir")) > 0.0);
+}
+
+#[test]
+fn skipped_bans_are_not_champions() {
+    let mut g = games(40, 3, &meta());
+    for x in g.iter_mut() {
+        x.draft.actions[0].champion = c(NO_BAN);
+    }
+    let m = DraftModel::train(&g, &base());
+    assert!(m.stats(&c(NO_BAN)).is_none());
+    assert!(!m.candidates().contains(&c(NO_BAN)));
+    let s = DraftState::new(DraftFormat::Tournament, Side::Blue);
+    assert!(m
+        .suggest_bans(&s, 200)
+        .iter()
+        .all(|x| x.champion != c(NO_BAN)));
+    // A skipped ban is no decision to score.
+    let metrics = m.evaluate(&g, 5);
+    let bans: usize = g
+        .iter()
+        .map(|x| {
+            x.draft
+                .actions
+                .iter()
+                .filter(|a| a.kind == ActionKind::Ban)
+                .count()
+        })
+        .sum();
+    assert_eq!(metrics.ban_model.total as usize, bans - g.len());
 }
 
 #[test]

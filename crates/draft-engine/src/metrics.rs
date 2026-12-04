@@ -2,7 +2,7 @@
 //! and a grid search of the scoring weights on training games.
 
 use crate::model::{DraftModel, Weights};
-use crate::state::DraftState;
+use crate::state::{is_skipped_ban, DraftState};
 use champions::Champions;
 use core_model::split::{fnv1a64, is_test};
 use core_model::{ActionKind, ChampionId, GameRecord, Role, SeriesId, Side};
@@ -102,6 +102,10 @@ impl DraftModel {
             m.games += 1;
             let mut s = DraftState::new(g.draft.format, Side::Blue);
             for a in &g.draft.actions {
+                if is_skipped_ban(a) {
+                    s.actions.push(a.clone());
+                    continue;
+                }
                 s.our_side = a.side;
                 match a.kind {
                     ActionKind::Ban => {

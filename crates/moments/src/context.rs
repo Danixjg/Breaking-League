@@ -135,12 +135,17 @@ impl<'a> GameContext<'a> {
 
     /// Position observed closest to `t`, if one is within `max_age` seconds.
     pub fn position_at(&self, p: &PlayerId, t: u32, max_age: u32) -> Option<Vec2> {
+        self.sighting_at(p, t, max_age).map(|(_, pos)| pos)
+    }
+
+    /// Like [`GameContext::position_at`], with the time the position was observed.
+    pub fn sighting_at(&self, p: &PlayerId, t: u32, max_age: u32) -> Option<(u32, Vec2)> {
         self.obs
             .get(p)?
             .iter()
             .filter(|(ot, _)| ot.abs_diff(t) <= max_age)
             .min_by_key(|(ot, _)| ot.abs_diff(t))
-            .map(|(_, pos)| *pos)
+            .copied()
     }
 
     /// All positions observed in `[from, to]`.

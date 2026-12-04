@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Bump when features or labels change: older model files are refused.
-pub const MODEL_VERSION: u32 = 1;
+pub const MODEL_VERSION: u32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PredictError {
@@ -403,14 +403,15 @@ impl OutputPaths {
 
 /// Collect samples from `src`, train on the non-test series, score on the
 /// held-out ones, and write the model and metrics.
-pub fn train_and_report<S: core_model::MatchSource>(
+pub fn train_and_report<S: core_model::MatchSource + Sync>(
     src: &S,
     params: &ForestParams,
     bounds: Bounds,
     out: &OutputPaths,
+    progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Metrics, PredictError> {
     let zones = Zones::new(bounds);
-    let (samples, stats) = crate::dataset::collect(src, &zones);
+    let (samples, stats) = crate::dataset::collect_par(src, &zones, params.threads, progress);
     let model = train(&samples, params, bounds)?;
     model.save(&out.model)?;
     let notes = vec![
@@ -494,7 +495,8 @@ mod pipeline_tests {
             min_samples_leaf: 3,
             ..ForestParams::default()
         };
-        let m = train_and_report(&Fake(games), &params, Bounds::default(), &out).unwrap();
+        let m =
+            train_and_report(&Fake(games), &params, Bounds::default(), &out, &|_, _| {}).unwrap();
         assert!(m.n_test > 0 && m.n_train > 0);
         assert!(m.notes[0].contains("invalid skipped 1"));
         assert!(Predictor::load(&out.model).is_ok());
