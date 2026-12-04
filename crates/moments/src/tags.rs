@@ -150,7 +150,7 @@ pub fn outnumbered_fight(ctx: &GameContext, fight: &Fight, cfg: &ReviewConfig) -
     let (l_near, l_unknown, l_players) = count(loser);
     let (w_near, _, _) = count(winner);
     let l_max = l_near + l_unknown;
-    if w_near < l_max + cfg.outnumbered_margin {
+    if w_near < l_max.saturating_add(cfg.outnumbered_margin) {
         return None;
     }
     let deaths = fight.deaths(|p| ctx.side_of(p));

@@ -8,7 +8,10 @@
 use crate::context::{clock, side_name};
 use crate::triggers::objective_name;
 use core_model::{GameEvent, GameId, Moment};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SummaryError {
@@ -91,7 +94,11 @@ impl SummaryCache {
             source,
         };
         std::fs::create_dir_all(&self.dir).map_err(err)?;
-        let tmp = path.with_extension("txt.tmp");
+        // A temporary name of its own per write, so two writers (other processes included)
+        // never collide; the rename then swaps the whole file in at once.
+        static WRITES: AtomicU64 = AtomicU64::new(0);
+        let n = WRITES.fetch_add(1, Ordering::Relaxed);
+        let tmp = path.with_extension(format!("{}-{n}.tmp", std::process::id()));
         std::fs::write(&tmp, text).map_err(err)?;
         std::fs::rename(&tmp, &path).map_err(err)
     }
@@ -149,8 +156,19 @@ pub fn prompt(moments: &[Moment]) -> String {
     out
 }
 
+/// The lock for one cache file, shared by every caller in this process.
+fn in_flight(path: PathBuf) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut locks = LOCKS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(locks.entry(path).or_default())
+}
+
 /// Summary of one game's moments: from the cache if present, else one `client` call whose
-/// answer is cached. Client errors are returned and nothing is cached.
+/// answer is cached. Client errors are returned and nothing is cached. Safe to call from
+/// several threads at once: only one of them calls the client for a given game.
 pub fn summarise(
     moments: &[Moment],
     client: &dyn LlmClient,
@@ -160,6 +178,14 @@ pub fn summarise(
     if moments.iter().any(|m| &m.game.game_id != game) {
         return Err(SummaryError::MixedGames);
     }
+    if let Some(text) = cache.read(game)? {
+        return Ok(text);
+    }
+    // One call per game in this process: callers for the same cache file wait for the first
+    // one, then read what it saved. (Separate processes may still both call; their writes
+    // can't clash, and the last complete summary wins.)
+    let lock = in_flight(cache.path_for(game));
+    let _guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(text) = cache.read(game)? {
         return Ok(text);
     }

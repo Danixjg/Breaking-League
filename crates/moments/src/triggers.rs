@@ -300,7 +300,7 @@ impl Trigger {
         }
     }
 
-    /// `(t - before, last_t + after)`.
+    /// `(t - before, last_t + after)`, saturating at both ends so `start <= end` always.
     pub fn window(&self, cfg: &ReviewConfig) -> (u32, u32) {
         let last = match self {
             Trigger::Fight(f) => f.end,
@@ -308,7 +308,7 @@ impl Trigger {
         };
         (
             self.t().saturating_sub(cfg.window_before_s),
-            last + cfg.window_after_s,
+            last.saturating_add(cfg.window_after_s),
         )
     }
 

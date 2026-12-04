@@ -194,3 +194,20 @@ fn for_player_keeps_moments_that_involve_the_player() {
     assert_eq!(b3[0].t, 300);
     assert!(for_player(&m, &pid("r5")).is_empty());
 }
+
+#[test]
+fn huge_window_after_saturates_instead_of_overflowing() {
+    let tl = Builder::new(1200)
+        .event(objective(600, Objective::Tower, Side::Blue, v(1.0, 1.0)))
+        .event(objective(900, Objective::Tower, Side::Red, v(2.0, 2.0)))
+        .build();
+    let cfg = ReviewConfig {
+        window_after_s: u32::MAX,
+        ..ReviewConfig::default()
+    };
+    let m = detect(&tl, &record(), &cfg);
+    // Both windows reach the end of time, so they merge into one; never wrap around.
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0].window, (555, u32::MAX));
+    assert!(m.iter().all(|m| m.window.0 <= m.window.1));
+}

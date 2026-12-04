@@ -187,3 +187,35 @@ fn ids_differing_only_by_punctuation_get_their_own_cache_files() {
     summarise(&other, &client, &cache).unwrap();
     assert_eq!(client.calls.get(), 3);
 }
+
+/// Thread-safe fake: slow enough that two callers overlap.
+struct Slow {
+    calls: std::sync::atomic::AtomicU32,
+}
+
+impl LlmClient for Slow {
+    fn complete(&self, _prompt: &str) -> Result<String, SummaryError> {
+        let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        Ok(format!("summary #{n}"))
+    }
+}
+
+#[test]
+fn concurrent_callers_for_one_game_share_a_single_call() {
+    let cache = temp_cache("concurrent");
+    let client = Slow {
+        calls: std::sync::atomic::AtomicU32::new(0),
+    };
+    let ms = moments();
+    let results: Vec<Result<String, SummaryError>> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| s.spawn(|| summarise(&ms, &client, &cache)))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert_eq!(client.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    for r in results {
+        assert_eq!(r.unwrap(), "summary #1");
+    }
+}
