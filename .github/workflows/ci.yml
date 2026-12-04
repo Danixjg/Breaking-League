@@ -1,12 +1,16 @@
 name: CI
 
+# Branch pushes are covered by their pull request; running both doubled every job.
+# Without Actions, scripts/check.ps1 (or .sh) runs the same steps locally.
 on:
   push:
-    branches: [main, "agent/**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
+# A new push to a PR cancels its older, superseded run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -62,6 +66,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -97,14 +103,39 @@ jobs:
           npm run check
           npm test
 
+  # The installer build is the slowest job: on PRs it runs only when something the
+  # bundle depends on beyond the Rust crates (checked by the rust job) changes.
+  changes:
+    name: Installer inputs changed?
+    runs-on: ubuntu-latest
+    outputs:
+      installer: ${{ steps.diff.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then echo installer=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$files"
+          if echo "$files" | grep -qE '^(crates/app/|ui/|Cargo\.(toml|lock)$|\.github/workflows/)'; then
+            echo installer=true >> "$GITHUB_OUTPUT"
+          else
+            echo installer=false >> "$GITHUB_OUTPUT"
+          fi
+
   installer:
     name: Windows installer
-    needs: [no-data, rust, ui]
+    needs: [no-data, rust, ui, changes]
+    if: needs.changes.outputs.installer == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
       - uses: actions/setup-node@v4
         with:
           node-version: 22
