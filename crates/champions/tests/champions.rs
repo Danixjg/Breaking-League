@@ -155,13 +155,52 @@ fn sprite_sheets_are_listed_per_patch() {
     );
 }
 
+#[test]
+fn cache_layout_keeps_each_patch_in_its_own_folder() {
+    let c = base();
+    let cache = Path::new("cache");
+    let patch = cache.join("ddragon").join("16.23.1");
+    assert_eq!(c.patch_dir(cache), patch);
+    assert_eq!(c.minimap_path(cache), patch.join("map11.png"));
+    assert_eq!(
+        c.square_path(cache, &ChampionId("KSante".into())),
+        patch.join("champion").join("KSante.png")
+    );
+    // Sheets sit under the same patch folder.
+    let (_, sheet) = &c.sprite_sheets(cache)[0];
+    assert!(sheet.starts_with(&patch));
+}
+
+#[test]
+fn data_dir_defaults_to_the_sibling_clone_and_resolves_against_the_workspace() {
+    use champions::stl_data_dir;
+    let root = Path::new("ws").join("Breaking-League");
+    assert_eq!(
+        stl_data_dir(None, &root),
+        root.join("..").join("stl-hackathon-2026-grid-starter")
+    );
+    assert_eq!(
+        stl_data_dir(Some("../grid".as_ref()), &root),
+        root.join("../grid")
+    );
+    assert_eq!(
+        stl_data_dir(Some("".as_ref()), &root),
+        stl_data_dir(None, &root)
+    );
+    let abs = std::env::temp_dir().join("grid");
+    assert_eq!(stl_data_dir(Some(abs.as_os_str()), &root), abs);
+}
+
 /// Every LoL champion GRID has seen resolves. `STL_DATA_DIR=... cargo test -- --ignored`
 #[test]
 #[ignore = "needs STL_DATA_DIR"]
 fn every_grid_champion_resolves() {
-    let dir = std::env::var("STL_DATA_DIR").expect("set STL_DATA_DIR");
-    let mut reader = csv::Reader::from_path(Path::new(&dir).join("meta/characters.csv"))
-        .expect("characters.csv");
+    let dir = champions::stl_data_dir(
+        std::env::var_os("STL_DATA_DIR").as_deref(),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    );
+    let mut reader = csv::Reader::from_path(dir.join("meta").join("characters.csv"))
+        .expect("characters.csv (clone the data repo or set STL_DATA_DIR)");
     let c = base();
     let mut seen = 0;
     let mut missing = Vec::new();

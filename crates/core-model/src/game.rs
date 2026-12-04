@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// Points at one game inside one feed session of a series.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GameRef {
     pub series_id: SeriesId,
     pub game_id: GameId,
@@ -17,6 +18,7 @@ pub struct GameRef {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Participant {
     pub player: PlayerId,
     /// In-game nickname as GRID records it.
@@ -29,6 +31,7 @@ pub struct Participant {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GameRecord {
     pub game: GameRef,
     pub patch: Option<String>,

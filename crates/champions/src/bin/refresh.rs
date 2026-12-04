@@ -66,10 +66,7 @@ fn main() -> Res<()> {
         .into_iter()
         .map(|(name, path)| (base.sprite_url(&name), path))
         .collect();
-    downloads.push((
-        base.minimap_url(),
-        cache.join("ddragon").join(base.version()).join("map11.png"),
-    ));
+    downloads.push((base.minimap_url(), base.minimap_path(&cache)));
     for (url, path) in downloads {
         if path.exists() {
             continue;

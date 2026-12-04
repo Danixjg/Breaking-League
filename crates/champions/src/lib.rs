@@ -7,6 +7,7 @@
 use core_model::{ChampionId, ItemId};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 const CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
@@ -318,10 +319,7 @@ impl Champions {
     /// Every sprite sheet the champions and Rift items use, with its cache path
     /// `{cache_root}/ddragon/{version}/sprite/{sheet}`, sorted by name.
     pub fn sprite_sheets(&self, cache_root: &Path) -> Vec<(String, PathBuf)> {
-        let dir = cache_root
-            .join("ddragon")
-            .join(&self.version)
-            .join("sprite");
+        let dir = self.patch_dir(cache_root).join("sprite");
         let mut names: Vec<String> = self
             .champions
             .iter()
@@ -334,6 +332,24 @@ impl Champions {
             .into_iter()
             .map(|n| (n.clone(), dir.join(n)))
             .collect()
+    }
+
+    /// `{cache_root}/ddragon/{version}`: every downloaded asset of this patch, so two
+    /// patches can coexist.
+    pub fn patch_dir(&self, cache_root: &Path) -> PathBuf {
+        cache_root.join("ddragon").join(&self.version)
+    }
+
+    /// Where the Summoner's Rift minimap ([`Self::minimap_url`]) is cached.
+    pub fn minimap_path(&self, cache_root: &Path) -> PathBuf {
+        self.patch_dir(cache_root).join("map11.png")
+    }
+
+    /// Where a full champion square ([`Self::square_url`]) is cached once downloaded.
+    pub fn square_path(&self, cache_root: &Path, id: &ChampionId) -> PathBuf {
+        self.patch_dir(cache_root)
+            .join("champion")
+            .join(format!("{}.png", id.0))
     }
 
     /// Download URL of a sprite sheet for this version.
@@ -349,6 +365,19 @@ impl Champions {
     /// Summoner's Rift minimap image.
     pub fn minimap_url(&self) -> String {
         format!("{CDN}/{}/img/map/map11.png", self.version)
+    }
+}
+
+/// Folder of the GRID data clone: `STL_DATA_DIR` (passed in as `env`) if set and not
+/// empty, else `../stl-hackathon-2026-grid-starter`. Relative paths are taken from the
+/// workspace root, not the current directory (`cargo test` runs from each crate's folder).
+pub fn stl_data_dir(env: Option<&OsStr>, workspace_root: &Path) -> PathBuf {
+    match env.filter(|v| !v.is_empty()).map(Path::new) {
+        Some(dir) if dir.is_absolute() => dir.to_path_buf(),
+        Some(dir) => workspace_root.join(dir),
+        None => workspace_root
+            .join("..")
+            .join("stl-hackathon-2026-grid-starter"),
     }
 }
 

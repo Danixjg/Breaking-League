@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// What a player does in the next 60 s.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum MacroAction {
     Farm,
     Objective,
@@ -18,6 +19,7 @@ pub enum MacroAction {
 
 /// A rule-based finding on a moment.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Tag {
     /// Stable code, e.g. `"DIED_BEFORE_OBJECTIVE"`. `String` (not `&'static str`) so it deserializes.
     pub code: String,
@@ -28,6 +30,7 @@ pub struct Tag {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Moment {
     pub game: GameRef,
     pub t: u32,
@@ -40,6 +43,7 @@ pub struct Moment {
 
 /// "What pros did here" for one player at game time `t`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Prediction {
     pub player: PlayerId,
     pub t: u32,

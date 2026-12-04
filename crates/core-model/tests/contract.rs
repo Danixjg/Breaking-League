@@ -257,9 +257,14 @@ fn split_is_about_twenty_percent_on_synthetic_ids() {
 #[test]
 #[ignore = "needs STL_DATA_DIR"]
 fn split_is_about_twenty_percent_on_real_series() {
-    let dir = std::env::var("STL_DATA_DIR").expect("set STL_DATA_DIR");
-    let mut reader = csv::Reader::from_path(std::path::Path::new(&dir).join("lol/series.csv"))
-        .expect("series.csv");
+    // Same rule as `champions::stl_data_dir`: relative to the workspace root, default sibling clone.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = match std::env::var_os("STL_DATA_DIR").filter(|v| !v.is_empty()) {
+        Some(d) => root.join(d), // `join` keeps an absolute path as is
+        None => root.join("../stl-hackathon-2026-grid-starter"),
+    };
+    let mut reader = csv::Reader::from_path(dir.join("lol").join("series.csv"))
+        .expect("series.csv (clone the data repo or set STL_DATA_DIR)");
     let ids: Vec<String> = reader
         .records()
         .map(|r| r.expect("row")[0].to_string())
