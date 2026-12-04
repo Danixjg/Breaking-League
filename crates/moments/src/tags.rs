@@ -358,7 +358,8 @@ pub fn no_setup_objective(
 }
 
 /// CROSS_MAP_TRADE (neutral): the other team took a different major objective in the
-/// `cross_map_window_s` before this one. Reports the gold value of each side; `side` is
+/// `cross_map_window_s` before this one, at least `cross_map_min_distance` away when
+/// both positions are known (a grub split in one pit is not a trade). Reports the gold value of each side; `side` is
 /// the team that got the smaller side of the trade (on a tie, the team that lost `obj`).
 pub fn cross_map_trade(ctx: &GameContext, obj: &ObjectiveTaken, cfg: &ReviewConfig) -> Option<Tag> {
     if !is_major(&obj.kind) {
@@ -368,6 +369,11 @@ pub fn cross_map_trade(ctx: &GameContext, obj: &ObjectiveTaken, cfg: &ReviewConf
         .into_iter()
         .filter(|o| o.side != obj.side && o.t <= obj.t && obj.t - o.t <= cfg.cross_map_window_s)
         .filter(|o| o != obj)
+        .filter(|o| match (o.at, obj.at) {
+            (Some(a), Some(b)) => distance(a, b) >= cfg.cross_map_min_distance,
+            // GRID omits the position of some towers: keep those (the spec rule has no distance).
+            _ => true,
+        })
         .max_by_key(|o| cfg.objective_gold.value(&o.kind))?;
     let this_gold = cfg.objective_gold.value(&obj.kind);
     let other_gold = cfg.objective_gold.value(&other.kind);
@@ -431,10 +437,18 @@ pub fn throw_after_lead(ctx: &GameContext, fight: &Fight, cfg: &ReviewConfig) ->
     Some(tag(THROW_AFTER_LEAD, loser, players, detail))
 }
 
-/// ISOLATED_DEATH: a solo death more than `isolated_radius` from every living teammate.
+/// ISOLATED_DEATH: a solo death more than `isolated_radius` from every living teammate,
+/// caught by at least `isolated_min_attackers` enemies (a 1v1 is a lost duel).
 /// Dead teammates count as far; a teammate with unknown position makes it skip.
 pub fn isolated_death(ctx: &GameContext, death: &Kill, cfg: &ReviewConfig) -> Option<Tag> {
     let side = ctx.side_of(&death.victim)?;
+    let attackers = death
+        .credited()
+        .filter(|p| ctx.side_of(p) == Some(side.opponent()))
+        .count();
+    if attackers < cfg.isolated_min_attackers {
+        return None;
+    }
     let at = death
         .at
         .or_else(|| ctx.position_at(&death.victim, death.t, cfg.max_position_age_s))?;
@@ -474,8 +488,9 @@ pub fn isolated_death(ctx: &GameContext, death: &Kill, cfg: &ReviewConfig) -> Op
         })
         .unwrap_or_default();
     let detail = format!(
-        "{} died alone at {}; {} ({} teammates dead)",
+        "{} died alone to {} enemies at {}; {} ({} teammates dead)",
         ctx.name(&death.victim),
+        attackers,
         clock(death.t),
         nearest_note,
         dead,
@@ -489,7 +504,8 @@ pub fn isolated_death(ctx: &GameContext, death: &Kill, cfg: &ReviewConfig) -> Op
 }
 
 /// LATE_ROTATION: players of the losing side who were alive and outside
-/// `rotation_radius` of the fight centre at the first kill, then joined the fight
+/// `rotation_radius` of the fight centre at the first kill (even after allowing
+/// `max_move_speed` for the time between their sighting and that kill), then joined the fight
 /// (were seen inside the radius, or killed, assisted or died in a later kill).
 pub fn late_rotation(ctx: &GameContext, fight: &Fight, cfg: &ReviewConfig) -> Option<Tag> {
     let centre = fight.centre?;
@@ -499,11 +515,13 @@ pub fn late_rotation(ctx: &GameContext, fight: &Fight, cfg: &ReviewConfig) -> Op
         if ctx.life_at(p, fight.start, cfg) != Life::Alive {
             continue;
         }
-        let Some(pos) = ctx.position_at(p, fight.start, cfg.max_position_age_s) else {
+        let Some((seen, pos)) = ctx.sighting_at(p, fight.start, cfg.max_position_age_s) else {
             continue;
         };
         let away = distance(pos, centre);
-        if away <= cfg.rotation_radius {
+        // How far they could have moved between the sighting and the first kill.
+        let slack = seen.abs_diff(fight.start) as f32 * cfg.max_move_speed;
+        if away - slack <= cfg.rotation_radius {
             continue;
         }
         let in_kill = fight

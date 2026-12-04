@@ -331,6 +331,61 @@ fn cross_map_trade_not_when_same_team_takes_both() {
     assert_eq!(tag, None);
 }
 
+#[test]
+fn cross_map_trade_not_when_both_teams_split_one_camp() {
+    // Seen on real games: Blue and Red each take a Void Grub from the same pit.
+    let tl = Builder::new(900)
+        .event(objective(
+            366,
+            Objective::VoidGrub,
+            Side::Blue,
+            v(4600.0, 9800.0),
+        ))
+        .event(objective(
+            371,
+            Objective::VoidGrub,
+            Side::Red,
+            v(4150.0, 9700.0),
+        ))
+        .build();
+    let tag = with_ctx(&tl, |ctx, cfg| {
+        tags::cross_map_trade(ctx, &obj_at(&tl, 371), cfg)
+    });
+    assert_eq!(tag, None);
+    assert_eq!(ReviewConfig::default().cross_map_min_distance, 3000.0);
+}
+
+#[test]
+fn cross_map_trade_ignores_a_same_place_objective_but_keeps_a_far_one() {
+    // Red takes a grub at 1000. Blue took a grub from the same pit at 985 (a split)
+    // and a bot tower at 990 (a real trade): only the tower counts.
+    let tl = Builder::new(1500)
+        .event(objective(
+            985,
+            Objective::VoidGrub,
+            Side::Blue,
+            v(4600.0, 9800.0),
+        ))
+        .event(objective(
+            990,
+            Objective::Tower,
+            Side::Blue,
+            v(12000.0, 3000.0),
+        ))
+        .event(objective(
+            1000,
+            Objective::VoidGrub,
+            Side::Red,
+            v(4700.0, 9900.0),
+        ))
+        .build();
+    let tag = with_ctx(&tl, |ctx, cfg| {
+        tags::cross_map_trade(ctx, &obj_at(&tl, 1000), cfg)
+    })
+    .expect("tag");
+    assert!(tag.detail.contains("Tower"), "{}", tag.detail);
+}
+
 // ---------- THROW_AFTER_LEAD ----------
 
 fn blue_loses_fight(
@@ -378,7 +433,7 @@ fn throw_after_lead_not_when_swing_is_small() {
 
 fn b3_dies_alone() -> Builder {
     Builder::new(1500)
-        .event(kill(785, "r1", "b3", v(2000.0, 12000.0)))
+        .event(kill_assisted(785, "r1", "b3", &["r2"], v(2000.0, 12000.0)))
         .pos_all(780, &["b1", "b2", "b4"], 10000.0, 3000.0, 0)
 }
 
@@ -399,6 +454,25 @@ fn isolated_death_when_far_from_all_teammates() {
     assert!(tag.detail.contains("13:05"), "{}", tag.detail);
     // Nearest teammates b1/b2/b4 at (10000, 3000): sqrt(8000² + 9000²) = 12,041.
     assert!(tag.detail.contains("12,041 units"), "{}", tag.detail);
+}
+
+#[test]
+fn isolated_death_reports_how_many_enemies_caught_them() {
+    let tl = b3_dies_alone().pos(780, "b5", 11000.0, 2000.0, 0).build();
+    let tag = isolated(&tl).expect("tag");
+    assert!(tag.detail.contains("to 2 enemies"), "{}", tag.detail);
+}
+
+#[test]
+fn isolated_death_not_for_a_lost_duel() {
+    // Seen on real games: a 1v1 solo kill in a side lane is a lost duel, not being
+    // caught alone. Teammate b2 on the victim's side in the assists doesn't count.
+    let tl = Builder::new(1500)
+        .event(kill_assisted(785, "r1", "b3", &["b2"], v(2000.0, 12000.0)))
+        .pos_all(780, &["b1", "b2", "b4", "b5"], 10000.0, 3000.0, 0)
+        .build();
+    assert_eq!(isolated(&tl), None);
+    assert_eq!(ReviewConfig::default().isolated_min_attackers, 2);
 }
 
 #[test]
@@ -457,6 +531,21 @@ fn late_rotation_when_player_joins_after_first_kill() {
 #[test]
 fn late_rotation_not_when_already_there() {
     assert_eq!(late(&red_fight(7500.0, 7000.0, true)), None);
+}
+
+#[test]
+fn late_rotation_not_when_the_sighting_is_too_old_to_place_them_outside() {
+    // Seen on real games: r3 was 3,400 units out 5 s before the first kill. At up to
+    // 400 units/s they could have been inside the 2,500 radius by then.
+    let tl = Builder::new(1500)
+        .pos_all(1200, &["r1", "r2"], 7000.0, 7000.0, 0)
+        .pos(1200, "r3", 10533.0, 7000.0, 5)
+        .event(kill(1200, "b1", "r1", v(7000.0, 7000.0)))
+        .event(kill(1206, "b2", "r2", v(7100.0, 7000.0)))
+        .event(kill(1210, "r3", "b1", v(7300.0, 7000.0)))
+        .build();
+    assert_eq!(late(&tl), None);
+    assert_eq!(ReviewConfig::default().max_move_speed, 400.0);
 }
 
 #[test]
