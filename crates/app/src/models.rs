@@ -5,6 +5,7 @@
 //! and Review show what's missing, and Settings lists each model with the
 //! command that builds it.
 
+use crate::metrics;
 use champions::Champions;
 use draft_engine::{DraftModel, DRAFT_MODEL_FILE};
 use itemization::{ItemModel, ITEM_MODEL_FILE};
@@ -27,6 +28,8 @@ pub struct ModelStatus {
     pub problem: String,
     /// How to build it (shown when it isn't loaded).
     pub build: String,
+    /// Headline test-set numbers from the training metrics, when present.
+    pub metrics: Vec<String>,
 }
 
 /// The models the screens use.
@@ -51,6 +54,7 @@ fn status<T, E: std::fmt::Display>(
     path: &Path,
     build: &str,
     result: &Result<T, E>,
+    metrics: Vec<String>,
 ) -> ModelStatus {
     let problem = match result {
         Ok(_) => String::new(),
@@ -63,6 +67,7 @@ fn status<T, E: std::fmt::Display>(
         loaded: result.is_ok(),
         problem,
         build: build.into(),
+        metrics,
     }
 }
 
@@ -75,10 +80,29 @@ pub fn load_models(cache_dir: &Path, champions: &Champions) -> Models {
     let draft = DraftModel::load(&draft_path);
     let items = ItemModel::load(&items_path);
     let predictor = Predictor::load(&predict_path);
+    let lines = |file: &str, f| metrics::read_lines(&cache_dir.join(file), f);
     let status = vec![
-        status("Draft", &draft_path, BUILD_DRAFT, &draft),
-        status("Items", &items_path, BUILD_ITEMS, &items),
-        status("Predict", &predict_path, BUILD_PREDICT, &predictor),
+        status(
+            "Draft",
+            &draft_path,
+            BUILD_DRAFT,
+            &draft,
+            lines(metrics::DRAFT_METRICS_FILE, metrics::draft_lines),
+        ),
+        status(
+            "Items",
+            &items_path,
+            BUILD_ITEMS,
+            &items,
+            lines(metrics::ITEMS_METRICS_FILE, metrics::items_lines),
+        ),
+        status(
+            "Predict",
+            &predict_path,
+            BUILD_PREDICT,
+            &predictor,
+            lines(metrics::PREDICT_METRICS_FILE, metrics::predict_lines),
+        ),
     ];
     let draft_trained = draft.is_ok();
     Models {
@@ -147,6 +171,7 @@ mod tests {
             assert!(s.build.starts_with("cargo run"), "{s:?}");
         }
         assert!(m.status[0].path.ends_with("draft.bin"));
+        assert!(m.status.iter().all(|s| s.metrics.is_empty()));
         // The untrained draft model still suggests (every champion, no stats).
         let s = DraftState::new(DraftFormat::Tournament, Side::Blue);
         assert_eq!(m.draft.suggest_bans(&s, 5).len(), 5);
@@ -170,6 +195,25 @@ mod tests {
     }
 
     #[test]
+    fn training_metrics_are_shown_with_their_model() {
+        let c = champs();
+        let cache = temp_dir("models-metrics");
+        let file = cache.join(crate::metrics::PREDICT_METRICS_FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"overall":{"model":{"n":10,"accuracy":0.5,"macro_f1":0.4}}}"#,
+        )
+        .unwrap();
+        let m = load_models(&cache, &c);
+        assert_eq!(
+            m.status[2].metrics,
+            vec!["Next action: 50.0% accuracy, macro-F1 0.40 on 10 test frames"]
+        );
+        assert!(m.status[0].metrics.is_empty());
+    }
+
+    #[test]
     fn a_corrupt_model_reports_why() {
         let c = champs();
         let cache = temp_dir("models-corrupt");
@@ -190,6 +234,7 @@ mod tests {
             loaded: true,
             problem: String::new(),
             build: String::new(),
+            metrics: vec![],
         };
         assert_eq!(missing_banner(&[ok]), None);
     }

@@ -350,6 +350,30 @@ pub fn review_frame(
     Ok(view)
 }
 
+/// The prediction model at `t` for `player` in an open Review game: every
+/// action's odds, where pros went, and what the player did. `None` without a
+/// trained model.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn predict_at(
+    state: State<'_, AppState>,
+    game: core_model::GameRef,
+    t: u32,
+    player: String,
+) -> Result<Option<crate::review::PredictionView>, String> {
+    let g = state.review_game(&game)?;
+    let models = state.models()?;
+    Ok(models.predictor.as_ref().and_then(|p| {
+        crate::review::prediction_view(
+            &g.timeline,
+            &g.record,
+            &core_model::PlayerId(player),
+            t,
+            &crate::review::ModelPredictions(p),
+        )
+    }))
+}
+
 /// "Start lesson": the focus player's most important moments as lesson steps
 /// (question → reveal when a prediction model is loaded, tags only otherwise).
 #[tauri::command(async)]
