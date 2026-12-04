@@ -1,27 +1,68 @@
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core'
-  import { describe, RIOT_NOTICE, type AppInfo } from './lib/appInfo'
+  import { commands } from './lib/bindings'
+  import { describe, RIOT_NOTICE } from './lib/appInfo'
+  import { nav, SCREENS } from './lib/nav.svelte'
+  import Draft from './screens/Draft.svelte'
+  import Library from './screens/Library.svelte'
+  import Placeholder from './screens/Placeholder.svelte'
 
   let status = $state('Starting…')
 
-  invoke<AppInfo>('app_info')
+  commands
+    .appInfo()
     .then((info) => (status = describe(info)))
     .catch((err) => (status = `Backend not reachable: ${err}`))
 </script>
 
-<header>
-  <span class="brand">Breaking League</span>
-  <span class="status">{status}</span>
-</header>
-<main>
-  <p>Foundation scaffold. Screens (Draft, Builds, Scout, Review, Lessons, Champions) arrive with the App agent.</p>
-</main>
-<footer>{RIOT_NOTICE}</footer>
+<div class="shell">
+  <header>
+    <span class="brand">Breaking League</span>
+    <nav aria-label="Screens">
+      {#each SCREENS as s (s.id)}
+        <button class="tab" class:active={nav.current.screen === s.id} aria-current={nav.current.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
+          {s.label}
+        </button>
+      {/each}
+    </nav>
+    <span class="status" title={status}>{status}</span>
+  </header>
+
+  <main>
+    {#if nav.current.screen === 'draft'}
+      <Draft />
+    {:else if nav.current.screen === 'library'}
+      <Library />
+    {:else}
+      <Placeholder title={SCREENS.find((s) => s.id === nav.current.screen)?.label ?? ''} note="Coming next." />
+    {/if}
+  </main>
+
+  <footer>{RIOT_NOTICE}</footer>
+</div>
 
 <style>
-  header { display: flex; gap: 24px; align-items: center; padding: 16px 28px; border-bottom: 1px solid var(--frame); }
-  .brand { color: var(--gold); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .status { color: var(--muted); font-size: 13px; }
-  main { padding: 24px 28px; }
-  footer { padding: 16px 28px; font-size: 11px; color: var(--muted); }
+  .shell { display: flex; flex-direction: column; height: 100vh; }
+  header {
+    display: flex; align-items: stretch; gap: 28px; padding: 0 28px; height: 56px; flex: none;
+    border-bottom: 1px solid var(--frame);
+    background: linear-gradient(180deg, #0a1428 0%, #010a13 100%);
+  }
+  .brand {
+    align-self: center; color: var(--gold); font-family: var(--heading-font); font-weight: 700;
+    font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+  }
+  nav { display: flex; gap: 2px; }
+  .tab {
+    background: none; border: none; border-bottom: 2px solid transparent; padding: 0 14px;
+    color: var(--muted); font-family: var(--heading-font); font-weight: 600; font-size: 13px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .tab:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--frame-strong); }
+  .tab.active { color: var(--gold-bright); border-bottom-color: var(--gold); }
+  .status {
+    align-self: center; margin-left: auto; color: var(--muted); font-size: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  }
+  main { flex: 1; padding: 22px 28px; overflow: auto; }
+  footer { padding: 12px 28px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--frame); }
 </style>

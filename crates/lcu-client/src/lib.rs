@@ -1,3 +1,33 @@
-//! Read-only live champ select client (App agent, specs/06-app.md)
+//! Read-only live champ select client (App agent, specs/06-app.md).
 //!
-//! Stub created by the Foundation agent. The owning agent replaces this.
+//! Finds the running League client (lockfile, or the `LeagueClientUx.exe`
+//! command line), reads `GET /lol-champ-select/v1/session` and maps it to
+//! [`LiveDraft`] in `core-model` terms. It never automates the client: GET only,
+//! to 127.0.0.1 only (tested).
+//!
+//! Updates are read by polling [`LcuClient::session`] (the app polls once a
+//! second); the WAMP WebSocket subscription in the spec is a later optimisation.
+
+mod client;
+mod lockfile;
+mod session;
+
+pub use client::LcuClient;
+pub use lockfile::{
+    find_credentials, lockfile_candidates, parse_command_line, parse_lockfile, Credentials,
+};
+pub use session::{
+    is_unknown_champion, map_session, unknown_champion, LiveDraft, LivePlayer, LiveTurn, Phase,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum LcuError {
+    #[error("the League client isn't running")]
+    NotRunning,
+    #[error("bad lockfile: {0}")]
+    Lockfile(String),
+    #[error("League client request failed: {0}")]
+    Http(String),
+    #[error("unexpected champ select JSON: {0}")]
+    Json(#[from] serde_json::Error),
+}

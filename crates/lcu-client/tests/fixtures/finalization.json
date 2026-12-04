@@ -1,0 +1,60 @@
+{
+  "_comment": "Synthetic champ select session (invented values, no names or account IDs). Ranked, blue side, all picks locked.",
+  "gameId": 0,
+  "isCustomGame": false,
+  "localPlayerCellId": 0,
+  "myTeam": [
+    { "cellId": 0, "team": 1, "assignedPosition": "top", "championId": 897 },
+    { "cellId": 1, "team": 1, "assignedPosition": "jungle", "championId": 64 },
+    { "cellId": 2, "team": 1, "assignedPosition": "middle", "championId": 61 },
+    { "cellId": 3, "team": 1, "assignedPosition": "bottom", "championId": 222 },
+    { "cellId": 4, "team": 1, "assignedPosition": "utility", "championId": 412 }
+  ],
+  "theirTeam": [
+    { "cellId": 5, "team": 2, "assignedPosition": "", "championId": 122 },
+    { "cellId": 6, "team": 2, "assignedPosition": "", "championId": 254 },
+    { "cellId": 7, "team": 2, "assignedPosition": "", "championId": 134 },
+    { "cellId": 8, "team": 2, "assignedPosition": "", "championId": 51 },
+    { "cellId": 9, "team": 2, "assignedPosition": "", "championId": 99 }
+  ],
+  "actions": [
+    [
+      { "id": 1, "actorCellId": 0, "championId": 266, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "ban" },
+      { "id": 2, "actorCellId": 1, "championId": 0, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "ban" },
+      { "id": 3, "actorCellId": 2, "championId": 103, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "ban" },
+      { "id": 4, "actorCellId": 3, "championId": 12, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "ban" },
+      { "id": 5, "actorCellId": 4, "championId": 32, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "ban" },
+      { "id": 6, "actorCellId": 5, "championId": 34, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ban" },
+      { "id": 7, "actorCellId": 6, "championId": 84, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ban" },
+      { "id": 8, "actorCellId": 7, "championId": 1, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ban" },
+      { "id": 9, "actorCellId": 8, "championId": 22, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ban" },
+      { "id": 10, "actorCellId": 9, "championId": 53, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ban" }
+    ],
+    [
+      { "id": 11, "actorCellId": -1, "championId": 0, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "ten_bans_reveal" }
+    ],
+    [
+      { "id": 12, "actorCellId": 0, "championId": 897, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "pick" }
+    ],
+    [
+      { "id": 13, "actorCellId": 5, "championId": 122, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "pick" },
+      { "id": 14, "actorCellId": 6, "championId": 254, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "pick" }
+    ],
+    [
+      { "id": 15, "actorCellId": 1, "championId": 64, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "pick" },
+      { "id": 16, "actorCellId": 2, "championId": 61, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "pick" }
+    ],
+    [
+      { "id": 17, "actorCellId": 7, "championId": 134, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "pick" },
+      { "id": 18, "actorCellId": 8, "championId": 51, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "pick" }
+    ],
+    [
+      { "id": 19, "actorCellId": 3, "championId": 222, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "pick" },
+      { "id": 20, "actorCellId": 4, "championId": 412, "completed": true, "isAllyAction": true, "isInProgress": false, "type": "pick" }
+    ],
+    [
+      { "id": 21, "actorCellId": 9, "championId": 99, "completed": true, "isAllyAction": false, "isInProgress": false, "type": "pick" }
+    ]
+  ],
+  "timer": { "phase": "FINALIZATION", "adjustedTimeLeftInPhase": 30000 }
+}

@@ -1,10 +1,4 @@
-/** Mirrors `AppInfo` returned by the `app_info` Tauri command (crates/app). */
-export interface AppInfo {
-  version: string
-  data_dragon: string
-  champions: number
-  rift_items: number
-}
+import type { AppInfo } from './bindings'
 
 /** One-line status shown in the header. */
 export function describe(info: AppInfo): string {

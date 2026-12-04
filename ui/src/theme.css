@@ -1,16 +1,83 @@
-/* Breaking League theme tokens (from the design mockup). */
+/* Breaking League theme tokens (from the design mockup: League client style). */
 :root {
   --bg: #010a13;
   --panel: #0a1428;
+  --panel-2: #0f1e36;
   --frame: #463714;
   --frame-strong: #785a28;
   --gold: #c8aa6e;
+  --gold-bright: #f0e6d2;
   --text: #f0e6d2;
   --muted: #a09b8c;
   --blue-side: #0ac8b9;
   --red-side: #e84057;
-  font-family: Inter, system-ui, sans-serif;
+  --heading-font: Cinzel, Georgia, serif;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
   color: var(--text);
   background: var(--bg);
+  color-scheme: dark;
 }
 body { margin: 0; }
+* { box-sizing: border-box; }
+
+h1, h2, h3 {
+  font-family: var(--heading-font);
+  color: var(--gold);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 0;
+}
+h1 { font-size: 22px; text-transform: uppercase; }
+h2 { font-size: 15px; text-transform: uppercase; }
+h3 { font-size: 13px; }
+
+/* A thin gold-framed panel. */
+.panel {
+  background: linear-gradient(180deg, var(--panel) 0%, var(--bg) 100%);
+  border: 1px solid var(--frame);
+  padding: 14px 16px;
+}
+
+input[type='search'], input[type='text'], input[type='date'], select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--frame);
+  padding: 6px 10px;
+  font: inherit;
+}
+input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* Buttons: gold frame; `.action` is the hextech-teal call to action. */
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--frame-strong);
+  padding: 6px 14px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-bright); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.action { border-color: var(--blue-side); color: var(--blue-side); }
+button.chip { padding: 3px 10px; font-size: 12px; }
+button.chip[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); background: #1e2328; }
+
+.muted { color: var(--muted); }
+/* Marks screens or panels that run on a stub engine until the real crate lands. */
+.stub-badge {
+  display: inline-block;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--bg);
+  background: var(--gold);
+  padding: 1px 6px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
