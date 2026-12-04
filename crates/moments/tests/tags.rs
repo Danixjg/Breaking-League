@@ -201,6 +201,9 @@ fn no_setup_when_nobody_near_the_pit() {
     assert_eq!(tag.code, "NO_SETUP_OBJECTIVE");
     assert_eq!(tag.side, Side::Red);
     assert!(tag.detail.contains("3,000"), "{}", tag.detail);
+    assert!(tag.detail.contains("16:40"), "{}", tag.detail);
+    assert!(tag.detail.contains("30 s"), "{}", tag.detail);
+    assert!(tag.detail.contains("10,198 units"), "{}", tag.detail);
 }
 
 #[test]
@@ -393,6 +396,9 @@ fn isolated_death_when_far_from_all_teammates() {
     assert_eq!(tag.side, Side::Blue);
     assert_eq!(tag.players, vec![pid("b3")]);
     assert!(tag.detail.contains("B3"), "{}", tag.detail);
+    assert!(tag.detail.contains("13:05"), "{}", tag.detail);
+    // Nearest teammates b1/b2/b4 at (10000, 3000): sqrt(8000² + 9000²) = 12,041.
+    assert!(tag.detail.contains("12,041 units"), "{}", tag.detail);
 }
 
 #[test]
@@ -440,6 +446,12 @@ fn late_rotation_when_player_joins_after_first_kill() {
     assert_eq!(tag.side, Side::Red);
     assert_eq!(tag.players, vec![pid("r3")]);
     assert!(tag.detail.contains("R3"), "{}", tag.detail);
+    assert!(
+        tag.detail.contains("at the first kill (20:00)"),
+        "{}",
+        tag.detail
+    );
+    assert!(tag.detail.contains("joined at 20:10"), "{}", tag.detail);
 }
 
 #[test]
@@ -450,6 +462,19 @@ fn late_rotation_not_when_already_there() {
 #[test]
 fn late_rotation_not_when_position_unknown() {
     assert_eq!(late(&red_fight(0.0, 0.0, false)), None);
+}
+
+#[test]
+fn late_rotation_skips_stale_positions() {
+    // r3 was last seen far away 25 s ago: too old to say where they were.
+    let tl = Builder::new(1500)
+        .pos_all(1200, &["r1", "r2"], 7000.0, 7000.0, 0)
+        .pos(1200, "r3", 11000.0, 11000.0, 25)
+        .event(kill(1200, "b1", "r1", v(7000.0, 7000.0)))
+        .event(kill(1206, "b2", "r2", v(7100.0, 7000.0)))
+        .event(kill(1210, "r3", "b1", v(7300.0, 7000.0)))
+        .build();
+    assert_eq!(late(&tl), None);
 }
 
 // ---------- tags reach the moments ----------
