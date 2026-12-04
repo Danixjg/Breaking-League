@@ -83,6 +83,9 @@
             {#if !m.loaded}
               <tr><td></td><td colspan="2"><code>{m.build}</code></td></tr>
             {/if}
+            {#each m.metrics as line (line)}
+              <tr><td></td><td colspan="2" class="metric">{line}</td></tr>
+            {/each}
           {/each}
         </tbody>
       </table>
@@ -104,6 +107,7 @@
 
 <style>
   .settings { display: flex; flex-direction: column; gap: 14px; max-width: 900px; }
+  .metric { font-size: 13px; color: var(--text); }
   label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; margin-top: 8px; }
   input { width: 100%; }
   .hint { margin: 2px 0 0; font-size: 12px; color: var(--muted); }

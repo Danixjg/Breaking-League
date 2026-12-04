@@ -318,6 +318,52 @@ pub struct FrameView {
     pub note: Option<String>,
 }
 
+/// `predict_at`: what pros did in this player's place at `t` (every action,
+/// most likely first) and what the player did in the next minute.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct PredictionView {
+    pub t: u32,
+    pub player: String,
+    pub odds: Vec<ActionOdds>,
+    /// Where pros went (map units), when the model gives a target.
+    pub target: Option<Vec2>,
+    /// "Kept farming".
+    pub actual: Option<String>,
+    /// Where the player went (map units).
+    pub actual_at: Option<Vec2>,
+}
+
+fn odds(p: &Prediction, n: usize) -> Vec<ActionOdds> {
+    p.probs
+        .iter()
+        .take(n)
+        .map(|(a, pr)| ActionOdds {
+            action: *a,
+            pct: (pr * 100.0).round() as i32,
+        })
+        .collect()
+}
+
+/// The prediction for `player` at `t`; `None` when no model is loaded.
+pub fn prediction_view(
+    tl: &Timeline,
+    rec: &GameRecord,
+    player: &PlayerId,
+    t: u32,
+    predictor: &dyn PredictSource,
+) -> Option<PredictionView> {
+    let p = predictor.predict(tl, rec, player, t)?;
+    let actual = predictor.actual(tl, rec, player, t);
+    Some(PredictionView {
+        t,
+        player: player.0.clone(),
+        odds: odds(&p, p.probs.len()),
+        target: p.target,
+        actual: actual.map(|(a, _)| capitalise(lesson::action_phrase(a))),
+        actual_at: actual.and_then(|(_, at)| at),
+    })
+}
+
 /// Events with a position within ±`radius` seconds of `t`.
 const EVENT_RADIUS_S: u32 = 30;
 
@@ -371,15 +417,7 @@ pub fn frame_view(
     let prediction: Option<Prediction> = predictor.predict(tl, rec, focus, t);
     let actual = predictor.actual(tl, rec, focus, t);
     if let Some(p) = &prediction {
-        view.predicted = p
-            .probs
-            .iter()
-            .take(3)
-            .map(|(a, pr)| ActionOdds {
-                action: *a,
-                pct: (pr * 100.0).round() as i32,
-            })
-            .collect();
+        view.predicted = odds(p, 3);
     }
     view.actual = actual.map(|(a, _)| capitalise(lesson::action_phrase(a)));
     if let Some(from) = from {
@@ -678,6 +716,23 @@ mod tests {
         // The kill 10 s earlier has a position; the dragon a minute later doesn't.
         assert_eq!(v.events.len(), 1);
         assert_eq!(v.events[0].label, "9:50 r1 killed b1");
+    }
+
+    #[test]
+    fn predict_at_gives_every_action_the_target_and_what_happened() {
+        let g = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
+        let tl = timeline(&g);
+        let b1 = PlayerId("b1".into());
+        let v = prediction_view(&tl, &g.record, &b1, 600, &Fake).unwrap();
+        assert_eq!((v.t, v.player.as_str()), (600, "b1"));
+        assert_eq!(
+            v.odds.iter().map(|o| o.pct).collect::<Vec<_>>(),
+            vec![62, 25, 10, 3]
+        );
+        assert_eq!(v.target.map(|p| (p.x, p.y)), Some((9866.0, 4414.0)));
+        assert_eq!(v.actual.as_deref(), Some("Kept farming"));
+        assert_eq!(v.actual_at.map(|p| (p.x, p.y)), Some((3000.0, 11000.0)));
+        assert!(prediction_view(&tl, &g.record, &b1, 600, &NoPredictions).is_none());
     }
 
     #[test]

@@ -100,6 +100,12 @@ export const commands = {
 	 */
 	reviewFrame: (game: GameRef, t: number, focus: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView>("review_frame", { game, t, focus }, options),
 	/**
+	 *  The prediction model at `t` for `player` in an open Review game: every
+	 *  action's odds, where pros went, and what the player did. `None` without a
+	 *  trained model.
+	 */
+	predictAt: (game: GameRef, t: number, player: string, options?: InvokeOptions) => __TAURI_INVOKE<PredictionView | null>("predict_at", { game, t, player }, options),
+	/**
 	 *  "Start lesson": the focus player's most important moments as lesson steps
 	 *  (question → reveal when a prediction model is loaded, tags only otherwise).
 	 */
@@ -498,6 +504,8 @@ export type ModelStatus = {
 	problem: string,
 	/**  How to build it (shown when it isn't loaded). */
 	build: string,
+	/**  Headline test-set numbers from the training metrics, when present. */
+	metrics: string[],
 };
 
 /**  What `models_status` returns. */
@@ -683,6 +691,22 @@ export type Prediction = {
 	probs: ([MacroAction, number | null])[],
 	/**  Where to draw the arrow to. */
 	target: Vec2 | null,
+};
+
+/**
+ *  `predict_at`: what pros did in this player's place at `t` (every action,
+ *  most likely first) and what the player did in the next minute.
+ */
+export type PredictionView = {
+	t: number,
+	player: string,
+	odds: ActionOdds[],
+	/**  Where pros went (map units), when the model gives a target. */
+	target: Vec2 | null,
+	/**  "Kept farming". */
+	actual: string | null,
+	/**  Where the player went (map units). */
+	actual_at: Vec2 | null,
 };
 
 export type ProExampleView = {
