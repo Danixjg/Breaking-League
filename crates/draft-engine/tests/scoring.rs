@@ -5,7 +5,7 @@ mod synth;
 
 use champions::Champions;
 use core_model::{ActionKind, DraftFormat, Role, Side};
-use draft_engine::{DraftModel, DraftState, EvidenceKind, PlayerSlot, NO_BAN};
+use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, PlayerSlot, NO_BAN};
 use synth::*;
 
 fn base() -> Champions {
@@ -284,8 +284,14 @@ fn evaluate_counts_every_real_action_and_tune_uses_train_only() {
     assert_eq!(metrics.ban_model.total, metrics.ban_baseline.total);
     let mut all = train.clone();
     all.extend(held.clone());
-    let tuned = m.tune(&all, 5);
-    assert_eq!(tuned.games, 80);
+    let tuned = m.tune(&all, &base(), 5);
+    let validation = all.iter().filter(|g| is_validation_draft(g)).count();
+    assert!(validation > 0);
+    assert_eq!(tuned.games as usize, validation);
+    // Choosing the weights never looks at test series.
+    let mut again = DraftModel::train(&train, &base());
+    again.tune(&train, &base(), 5);
+    assert_eq!(again.weights, m.weights);
     // Role-aware picks beat raw presence on synthetic data with fixed roles.
     let after = m.evaluate(&held, 5);
     assert!(after.pick_model.rate() > after.pick_baseline.rate());

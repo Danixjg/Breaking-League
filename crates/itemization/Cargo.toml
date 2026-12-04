@@ -13,6 +13,10 @@ core-model.workspace = true
 champions.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+# Model files (.cache/models/items.bin), same encoding as predict.
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
+# `--bin train` reads the GRID data through the MatchSource implementation.
+grid-adapter = { path = "../grid-adapter" }
 # Parses the hand-tagged damage table (data/damage.toml).
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
