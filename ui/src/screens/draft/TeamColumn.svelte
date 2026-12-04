@@ -1,4 +1,5 @@
-<!-- One team's 5 bans and 5 picks; the slot being filled glows in the team colour. -->
+<!-- One team's 5 bans and 5 picks; the slot being filled glows in the team colour.
+     A ban turn used without banning (name set, no champion) shows a struck-out slot. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
   import type { SideView } from '../../lib/bindings'
@@ -13,6 +14,8 @@
       <li class:active={b.active}>
         {#if b.champion}
           <Icon kind="champion" name={b.champion} size={34} banned />
+        {:else if b.name}
+          <span class="empty ban skipped" role="img" aria-label={b.name} title={b.name}></span>
         {:else}
           <span class="empty ban" role="img" aria-label="Empty ban slot"></span>
         {/if}
@@ -60,6 +63,9 @@
   .bans li.active { box-shadow: 0 0 0 2px var(--gold); }
   .empty { display: inline-block; border: 1px solid var(--frame-strong); border-radius: 50%; background: var(--bg); flex: none; }
   .empty.ban { width: 34px; height: 34px; }
+  .empty.skipped {
+    background: linear-gradient(135deg, transparent 46%, var(--muted) 46%, var(--muted) 54%, transparent 54%), var(--bg);
+  }
   .empty.pick { width: 56px; height: 56px; }
   .text { display: flex; flex-direction: column; gap: 2px; }
   .name { font-weight: 600; }

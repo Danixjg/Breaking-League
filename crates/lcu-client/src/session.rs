@@ -147,6 +147,11 @@ pub fn unknown_champion(key: u32) -> ChampionId {
     ChampionId(format!("{UNKNOWN_PREFIX}{key}"))
 }
 
+/// Champion id of a ban turn used without banning (the client sends champion
+/// 0). The same value as `draft_engine::NO_BAN`, so the action list replays
+/// as is.
+pub const SKIPPED_BAN: &str = "";
+
 /// True for a placeholder made by [`unknown_champion`].
 pub fn is_unknown_champion(c: &ChampionId) -> bool {
     c.0.starts_with(UNKNOWN_PREFIX)
@@ -193,7 +198,13 @@ pub fn map_session(
         let Some(k) = kind(&a.kind) else { continue };
         let side = side_of_cell(a.actor_cell_id);
         if a.completed {
-            if let Some(c) = champion(a.champion_id) {
+            let c = match champion(a.champion_id) {
+                Some(c) => Some(c),
+                // Keep skipped bans so later actions stay in their slots.
+                None if k == ActionKind::Ban => Some(ChampionId(SKIPPED_BAN.into())),
+                None => None,
+            };
+            if let Some(c) = c {
                 let seq = u8::try_from(actions.len()).unwrap_or(u8::MAX);
                 actions.push(DraftAction {
                     seq,

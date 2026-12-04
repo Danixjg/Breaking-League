@@ -3,7 +3,7 @@
 //! lines, and the pick-order plan.
 
 use crate::engines::draft::{
-    DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
+    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
 };
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
@@ -21,8 +21,9 @@ pub enum DraftSource {
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct SlotView {
-    /// Champion id once picked/banned.
+    /// Champion id once picked/banned; `None` for a skipped ban.
     pub champion: Option<String>,
+    /// The champion's name, or "No ban" for a skipped ban.
     pub name: Option<String>,
     /// This slot is the one being filled now.
     pub active: bool,
@@ -117,6 +118,9 @@ pub fn default_players() -> Vec<PlayerSlot> {
         .collect()
 }
 
+/// What a skipped ban slot shows.
+pub const NO_BAN_NAME: &str = "No ban";
+
 fn name_of(champions: &Champions, id: &ChampionId) -> String {
     if lcu_client::is_unknown_champion(id) {
         return "Unknown champion".into();
@@ -196,10 +200,15 @@ fn side_view(
                 && next.is_some_and(|t| t.kind == kind));
         (0..5)
             .map(|i| {
-                let action = done.get(i);
+                let action = done.get(i).filter(|a| !is_skipped_ban(a));
+                let skipped = done.get(i).is_some_and(|a| is_skipped_ban(a));
                 SlotView {
                     champion: action.map(|a| a.champion.0.clone()),
-                    name: action.map(|a| name_of(champions, &a.champion)),
+                    name: if skipped {
+                        Some(NO_BAN_NAME.into())
+                    } else {
+                        action.map(|a| name_of(champions, &a.champion))
+                    },
                     active: active_here && i == done.len(),
                     label: (ours && kind == core_model::ActionKind::Pick)
                         .then(|| slot_label(&s.our_players, (i + 1) as u8)),
@@ -290,10 +299,8 @@ fn pick_role(s: &DraftState, role: Option<Role>) -> Option<core_model::Role> {
     })
 }
 
-/// Build the whole screen. `role` filters pick suggestions (None = next player's role).
 /// Whose move it is and whether drafting is over. The sandbox derives both from
-/// its own action list; Live mode takes them from the League client, whose list
-/// can be shorter than the sequence (a skipped ban is dropped).
+/// its own action list; Live mode takes them from the League client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub turn: Option<Turn>,
@@ -323,7 +330,8 @@ pub fn draft_view(
     draft_view_at(s, Progress::of(s), model, champions, source, role, stub)
 }
 
-/// The Draft screen with the turn and completion given by the caller.
+/// The Draft screen with the turn and completion given by the caller. `role`
+/// filters pick suggestions (None = the next player's role).
 pub fn draft_view_at(
     s: &DraftState,
     progress: Progress,
@@ -465,6 +473,22 @@ mod tests {
         assert_eq!(v.red.bans[0].name.as_deref(), Some("Ahri"));
         assert!(v.blue.bans[1].active);
         assert!(v.can_undo);
+    }
+
+    #[test]
+    fn a_skipped_ban_fills_its_slot_without_a_champion() {
+        let mut s = state(F::Tournament);
+        s.skip_ban(S::Blue).unwrap();
+        s.apply(S::Red, K::Ban, id("Ahri")).unwrap();
+        let v = view(&s);
+        let b = &v.blue.bans[0];
+        assert_eq!(
+            (b.champion.as_deref(), b.name.as_deref()),
+            (None, Some("No ban"))
+        );
+        assert!(!b.active);
+        assert_eq!(v.red.bans[0].champion.as_deref(), Some("Ahri"));
+        assert!(v.blue.bans[1].active);
     }
 
     #[test]

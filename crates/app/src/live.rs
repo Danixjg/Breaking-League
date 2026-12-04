@@ -88,9 +88,10 @@ pub fn live_state(live: &LiveDraft) -> DraftState {
     s
 }
 
-/// Turn and completion as the client reports them. The kept action list can be
-/// shorter than the draft sequence (skipped bans are dropped), so counting it
-/// would infer the wrong side or action, or a turn after the draft is over.
+/// Turn and completion as the client reports them: the client is the source of
+/// truth (it knows the planning phase, and a turn in progress), so the action
+/// list is not counted. Skipped bans are kept in that list as
+/// [`draft_engine::NO_BAN`], so the two agree.
 pub fn live_progress(live: &LiveDraft) -> Progress {
     Progress {
         turn: live.turn.as_ref().map(|t| Turn {
@@ -199,26 +200,29 @@ mod tests {
         assert_eq!(s.next_turn().map(|t| t.kind), Some(ActionKind::Ban));
     }
 
-    /// Kept bans and picks in ranked order, skipping blue's third ban (the
-    /// client sends champion 0 for it, so lcu-client drops it).
+    /// Bans and picks in ranked order, with blue's third ban skipped (the
+    /// client sends champion 0; lcu-client keeps it as a skipped ban).
     fn after_skipped_ban(picks: usize) -> Vec<DraftAction> {
         let champs = Champions::load_bundled().unwrap();
         let mut ids = champs.all().map(|c| c.id.clone());
         let mut out = Vec::new();
-        let mut push = |side, kind| {
+        let mut push = |side, kind, skip: bool| {
+            let champion = if skip {
+                ChampionId(lcu_client::SKIPPED_BAN.into())
+            } else {
+                ids.next().unwrap()
+            };
             out.push(DraftAction {
                 seq: u8::try_from(out.len()).unwrap(),
                 side,
                 kind,
-                champion: ids.next().unwrap(),
+                champion,
                 team: None,
             })
         };
         for i in 0..5 {
-            if i != 2 {
-                push(Side::Blue, ActionKind::Ban);
-            }
-            push(Side::Red, ActionKind::Ban);
+            push(Side::Blue, ActionKind::Ban, i == 2);
+            push(Side::Red, ActionKind::Ban, false);
         }
         // Ranked pick order: B, RR, BB, RR, BB, R.
         let order = [
@@ -234,7 +238,7 @@ mod tests {
             Side::Red,
         ];
         for side in order.into_iter().take(picks) {
-            push(side, ActionKind::Pick);
+            push(side, ActionKind::Pick, false);
         }
         out
     }
@@ -254,6 +258,9 @@ mod tests {
             actor_cell: 0,
             ours: false,
         });
+        // The engine, replaying the kept list, agrees with the client.
+        let next = live_state(&l).next_turn().expect("a turn");
+        assert_eq!((next.side, next.kind), (Side::Blue, ActionKind::Pick));
         let v = view_of(&l);
         let t = v.turn.expect("a turn");
         assert_eq!(
@@ -270,10 +277,22 @@ mod tests {
         l.actions = after_skipped_ban(10);
         l.phase = Phase::Finalization;
         l.turn = None;
+        assert!(live_state(&l).next_turn().is_none());
         let v = view_of(&l);
         assert!(v.turn.is_none());
         assert!(v.complete);
         assert!(v.suggestions.is_empty());
+        // The skipped slot reads "No ban" and holds no champion.
+        let ban = &v.blue.bans[2];
+        assert_eq!(
+            (ban.champion.as_deref(), ban.name.as_deref()),
+            (None, Some("No ban"))
+        );
+    }
+
+    #[test]
+    fn the_clients_skipped_ban_is_the_engines() {
+        assert_eq!(lcu_client::SKIPPED_BAN, draft_engine::NO_BAN);
     }
 
     #[test]

@@ -891,8 +891,9 @@ export type Size = {
 };
 
 export type SlotView = {
-	/**  Champion id once picked/banned. */
+	/**  Champion id once picked/banned; `None` for a skipped ban. */
 	champion: string | null,
+	/**  The champion's name, or "No ban" for a skipped ban. */
 	name: string | null,
 	/**  This slot is the one being filled now. */
 	active: boolean,
