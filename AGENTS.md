@@ -42,4 +42,4 @@ Lanes that add a binary (e.g. Draft/Predict `train`) add a row here in the same 
 - No `unwrap()`/`expect()` in library code; use `thiserror` errors. Binaries may use `anyhow`.
 - Change `core-model` only through the Foundation agent (open an issue/PR tagged `contract`).
 - New dependencies must be listed in your PR description with the reason.
-- Branch `agent/<lane>-<topic>`, one per PR; small PRs into `main`. Wait for CI and the review bot, fix real findings with a test, resolve every thread, then merge your own green PR (`gh pr merge --merge`).
+- Branch `agent/<lane>-<topic>`, one per PR; small PRs into `main`. Merge your own PR (`gh pr merge --merge`) as soon as every CI check is green and no review thread is unresolved; don't wait for a bot review. Fix real findings with a test; bot comments that arrive after the merge go in a follow-up PR.
