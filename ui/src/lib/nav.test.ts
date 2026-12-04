@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createNav, SCREENS, screenFromHash } from './nav.svelte'
+import { createNav, SCREENS, screenFromHash, visibleScreens } from './nav.svelte'
 
 describe('nav', () => {
   it('starts on the draft screen and lists every screen once', () => {
@@ -23,5 +23,21 @@ describe('screenFromHash', () => {
     expect(screenFromHash('#library')).toBe('library')
     expect(screenFromHash('#nope')).toBe('draft')
     expect(screenFromHash('')).toBe('draft')
+  })
+})
+
+describe('dev-only screens', () => {
+  it('accepts #/name as well as #name', () => {
+    expect(screenFromHash('#/library')).toBe('library')
+  })
+  it('opens the video lab only in development builds', () => {
+    expect(screenFromHash('#/video-lab', true)).toBe('video-lab')
+    expect(screenFromHash('#video-lab', true)).toBe('video-lab')
+    expect(screenFromHash('#/video-lab', false)).toBe('draft')
+    expect(screenFromHash('#/video-lab')).toBe('draft')
+  })
+  it('lists the video lab tab only in development builds', () => {
+    expect(visibleScreens(false)).toEqual(SCREENS)
+    expect(visibleScreens(true).map((s) => s.id)).toEqual([...SCREENS.map((s) => s.id), 'video-lab'])
   })
 })

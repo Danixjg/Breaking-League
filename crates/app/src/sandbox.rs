@@ -21,14 +21,14 @@ impl Default for Sandbox {
 impl Sandbox {
     pub fn new(format: DraftFormat, our_side: Side) -> Self {
         Self {
-            state: DraftState::new(format.into(), our_side.into()).with_players(default_players()),
+            state: DraftState::new(format, our_side).with_players(default_players()),
         }
     }
 
     /// Start over with a format and side, keeping our players' roles and pools.
     pub fn reset(&mut self, format: DraftFormat, our_side: Side) {
         let players = std::mem::take(&mut self.state.our_players);
-        self.state = DraftState::new(format.into(), our_side.into()).with_players(players);
+        self.state = DraftState::new(format, our_side).with_players(players);
     }
 
     /// Add `champion` for the side to move. In Ranked Solo's simultaneous ban
@@ -89,7 +89,7 @@ impl Sandbox {
             }
             _ => None,
         };
-        let new_role: core_model::Role = role.into();
+        let new_role: core_model::Role = role;
         let old_role = players[i].role;
         if let Some(other) = players.iter_mut().find(|p| p.role == new_role) {
             other.role = old_role;

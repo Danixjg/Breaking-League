@@ -1,24 +1,33 @@
 <script lang="ts">
   import { commands } from './lib/bindings'
   import { describe, RIOT_NOTICE } from './lib/appInfo'
-  import { nav, SCREENS } from './lib/nav.svelte'
+  import { DEV, nav, screenFromHash, visibleScreens } from './lib/nav.svelte'
+  import VideoLab from './lib/video/VideoLab.svelte'
   import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
 
+  const screens = visibleScreens(DEV)
   let status = $state('Starting…')
 
   commands
     .appInfo()
     .then((info) => (status = describe(info)))
     .catch((err) => (status = `Backend not reachable: ${err}`))
+
+  // Follow hash changes too (the Video agent's e2e test switches to #/video-lab).
+  function onHash() {
+    nav.go(screenFromHash(location.hash, DEV))
+  }
 </script>
+
+<svelte:window onhashchange={onHash} />
 
 <div class="shell">
   <header>
     <span class="brand">Breaking League</span>
     <nav aria-label="Screens">
-      {#each SCREENS as s (s.id)}
+      {#each screens as s (s.id)}
         <button class="tab" class:active={nav.current.screen === s.id} aria-current={nav.current.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
           {s.label}
         </button>
@@ -32,8 +41,10 @@
       <Draft />
     {:else if nav.current.screen === 'library'}
       <Library />
+    {:else if DEV && nav.current.screen === 'video-lab'}
+      <VideoLab />
     {:else}
-      <Placeholder title={SCREENS.find((s) => s.id === nav.current.screen)?.label ?? ''} note="Coming next." />
+      <Placeholder title={screens.find((s) => s.id === nav.current.screen)?.label ?? ''} note="Coming next." />
     {/if}
   </main>
 
