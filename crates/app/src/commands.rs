@@ -167,3 +167,40 @@ pub fn draft_live(
 pub fn models_status(state: State<'_, AppState>) -> Result<crate::models::ModelsReport, String> {
     Ok(crate::models::report(&state.models()?.status))
 }
+
+/// The Builds screen: `champion` in `role` (default: its most played role) into
+/// `enemy` (0–5 champions; the first one in the same role is the lane opponent).
+#[tauri::command]
+#[specta::specta]
+pub fn build_plan(
+    state: State<'_, AppState>,
+    champion: String,
+    role: Option<Role>,
+    enemy: Vec<String>,
+    lane_opponent: Option<String>,
+) -> Result<crate::builds::BuildsView, String> {
+    let champions = state.champions()?;
+    let models = state.models()?;
+    let me = ChampionId(champion);
+    let role = role.unwrap_or_else(|| {
+        draft_engine::ROLES
+            .into_iter()
+            .max_by(|a, b| {
+                models
+                    .draft
+                    .role_share(&me, *a)
+                    .total_cmp(&models.draft.role_share(&me, *b))
+            })
+            .unwrap_or(core_model::Role::Top)
+    });
+    let enemy: Vec<ChampionId> = enemy.into_iter().map(ChampionId).collect();
+    let lane = lane_opponent.map(ChampionId);
+    Ok(crate::builds::build_view(
+        models.items.as_ref(),
+        &champions,
+        &me,
+        role,
+        &enemy,
+        lane.as_ref(),
+    ))
+}

@@ -66,6 +66,11 @@ export const commands = {
 	 *  banner line when any is missing.
 	 */
 	modelsStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsReport>("models_status", undefined, options),
+	/**
+	 *  The Builds screen: `champion` in `role` (default: its most played role) into
+	 *  `enemy` (0–5 champions; the first one in the same role is the lane opponent).
+	 */
+	buildPlan: (champion: string, role: Role | null, enemy: string[], laneOpponent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BuildsView>("build_plan", { champion, role, enemy, laneOpponent }, options),
 };
 
 /** Events */
@@ -121,8 +126,35 @@ export type ArrowPx = {
 /**  Predicted moves are dashed ("what pros did here"), what actually happened is solid. */
 export type ArrowStyle = "Dashed" | "Solid";
 
+export type BuildsView = {
+	champion: ChampionChip,
+	role: Role,
+	enemies: ChampionChip[],
+	profile: ProfileBar,
+	boots: ItemRow | null,
+	core: ItemRow[],
+	situational: ItemRow[],
+	comparison: CompColumn[],
+	pro_example: ProExampleView | null,
+	notes: string[],
+	/**  No trained item model: everything above is empty. */
+	model_missing: boolean,
+};
+
+export type ChampionChip = {
+	champion: string,
+	name: string,
+};
+
 /**  Canonical champion ID = Data Dragon `id`, e.g. `"MonkeyKing"` for Wukong. */
 export type ChampionId = string;
+
+/**  Recommended items for one comp type (the comparison table's column). */
+export type CompColumn = {
+	bucket: string,
+	current: boolean,
+	items: ItemRow[],
+};
 
 export type Container = "Mp4" | "WebM" | "Matroska" | "Unknown";
 
@@ -241,6 +273,22 @@ export type ItemGroup = "Finished" | "Boots" | "Component" | "Starter";
 
 /**  Data Dragon item ID, e.g. `2504` (resolved from GRID item names). */
 export type ItemId = number;
+
+export type ItemRow = {
+	item: number,
+	name: string,
+	/**  Rate in this situation, in percent. */
+	rate: number,
+	/**  Rate over all games, in percent. */
+	overall: number,
+	/**  `rate / overall` when it's a situational lift ("×1.8 vs this comp"). */
+	lift: string | null,
+	sample: number,
+	/**  Median first purchase, "14:30". */
+	when: string | null,
+	/**  Why it's here: "Core", "vs magic-heavy comps", "vs Ahri". */
+	reason: string,
+};
 
 /**  Connection to the League client, as the Draft screen's Live mode shows it. */
 export type LcuState = 
@@ -482,10 +530,30 @@ export type Prediction = {
 	target: Vec2 | null,
 };
 
+export type ProExampleView = {
+	/**  "Series 2754338 · game 2". */
+	game: string,
+	player: string,
+	items: TimedItem[],
+};
+
 export type Probe = {
 	container: Container,
 	/**  An `hvc1`/`hev1` sample entry was found (H.265). */
 	hevc: boolean,
+};
+
+/**  The enemy team's damage mix: one bar split magic / physical / utility. */
+export type ProfileBar = {
+	magic: number,
+	physical: number,
+	utility: number,
+	/**  Champions the damage table knows (a partial team during champ select). */
+	known: number,
+	/**  "Magic-heavy", "Physical-heavy" or "Mixed". */
+	bucket: string,
+	/**  Extra traits: "Healing-heavy", "Crit carry", "2 tanks". */
+	traits: string[],
 };
 
 export type Question = {
@@ -665,6 +733,12 @@ export type TagCard = {
 	code: string,
 	title: string,
 	detail: string,
+};
+
+export type TimedItem = {
+	at: string,
+	item: number,
+	name: string,
 };
 
 export type Timeline = {
