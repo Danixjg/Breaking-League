@@ -92,6 +92,60 @@ pub fn collect<S: MatchSource>(src: &S, zones: &Zones) -> (Vec<Sample>, CollectS
     (out, stats)
 }
 
+/// [`collect`] on `threads` workers: timelines load and samples build in
+/// parallel, and the result is identical (same order) to the sequential one.
+/// `progress(done, total)` is called after each game.
+pub fn collect_par<S: MatchSource + Sync>(
+    src: &S,
+    zones: &Zones,
+    threads: usize,
+    progress: &(dyn Fn(usize, usize) + Sync),
+) -> (Vec<Sample>, CollectStats) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    let mut stats = CollectStats::default();
+    let mut recs = Vec::new();
+    for rec in src.games() {
+        stats.games_seen += 1;
+        match rec {
+            Err(_) => stats.failed += 1,
+            Ok(r) if !r.game.valid => stats.skipped_invalid += 1,
+            Ok(r) => recs.push(r),
+        }
+    }
+    let results: Mutex<Vec<Option<Vec<Sample>>>> = Mutex::new(vec![None; recs.len()]);
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(rec) = recs.get(i) else { break };
+                let out = src
+                    .timeline(&rec.game)
+                    .ok()
+                    .map(|tl| game_samples(&tl, rec, zones));
+                if let Some(slot) = results.lock().unwrap_or_else(|e| e.into_inner()).get_mut(i) {
+                    *slot = out;
+                }
+                progress(done.fetch_add(1, Ordering::Relaxed) + 1, recs.len());
+            });
+        }
+    });
+    let mut out = Vec::new();
+    for r in results.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        match r {
+            Some(s) => {
+                stats.games_used += 1;
+                out.extend(s);
+            }
+            None => stats.failed += 1,
+        }
+    }
+    (out, stats)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +163,22 @@ mod tests {
             .all(|x| x.test == is_test(&core_model::SeriesId("s1".into()))));
         // prev exists for most samples after the first labelled minute.
         assert!(s.iter().filter(|x| x.t > 180).any(|x| x.prev.is_some()));
+    }
+
+    #[test]
+    fn parallel_collect_matches_sequential() {
+        let src = crate::cli::SyntheticSource::new(7);
+        let z = Zones::default();
+        let seq = collect(&src, &z);
+        assert_eq!(seq.1.games_used, 7);
+        for threads in [1, 3, 8] {
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let par = collect_par(&src, &z, threads, &|_, total| {
+                assert_eq!(total, 7);
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
+            assert_eq!(par, seq, "threads {threads}");
+            assert_eq!(calls.into_inner(), 7);
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Synthetic games with invented values, for tests only.
+//! Synthetic games with invented values, for tests and `train --synthetic`.
 
 use core_model::{
     Draft, DraftFormat, Frame, GameEvent, GameId, GameRecord, GameRef, ObjectiveTimers,

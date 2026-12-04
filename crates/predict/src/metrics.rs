@@ -107,6 +107,23 @@ pub struct Metrics {
     pub notes: Vec<String>,
 }
 
+impl Breakdown {
+    /// The model has higher accuracy **and** macro-F1 than both baselines.
+    pub fn beats_baselines(&self) -> bool {
+        let m = &self.model;
+        [&self.majority, &self.last_minute]
+            .iter()
+            .all(|b| m.accuracy > b.accuracy && m.macro_f1 > b.macro_f1)
+    }
+}
+
+impl Metrics {
+    /// Overall, the model beats both baselines on accuracy and macro-F1.
+    pub fn beats_baselines(&self) -> bool {
+        self.overall.beats_baselines()
+    }
+}
+
 pub fn phase(t: u32) -> &'static str {
     match t {
         0..840 => "00-14",
@@ -203,6 +220,35 @@ mod tests {
         assert_eq!(phase(839), "00-14");
         assert_eq!(phase(840), "14-25");
         assert_eq!(phase(1500), "25+");
+    }
+
+    #[test]
+    fn beating_baselines_needs_accuracy_and_f1_over_both() {
+        let truth = [0, 0, 0, 1, 2, 2];
+        let r = |pred: [usize; 6]| Report::from_pairs(truth.iter().copied().zip(pred));
+        let good = r([0, 0, 0, 1, 2, 2]);
+        let maj = r([0; 6]);
+        let last = r([0, 0, 1, 1, 2, 0]);
+        let b = Breakdown {
+            model: good.clone(),
+            majority: maj.clone(),
+            last_minute: last.clone(),
+        };
+        assert!(b.beats_baselines());
+        // Equal to a baseline isn't beating it.
+        let tie = Breakdown {
+            model: last.clone(),
+            majority: maj.clone(),
+            last_minute: last.clone(),
+        };
+        assert!(!tie.beats_baselines());
+        // Worse than majority on accuracy.
+        let worse = Breakdown {
+            model: r([1, 1, 1, 1, 2, 2]),
+            majority: maj,
+            last_minute: r([1; 6]),
+        };
+        assert!(!worse.beats_baselines());
     }
 
     #[test]
