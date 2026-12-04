@@ -59,3 +59,44 @@ describe('icon store', () => {
     expect(store.lookup.squares['Ahri']).toBeUndefined()
   })
 })
+
+describe('icon store retries', () => {
+  it('retries a failed square after a backoff, then shows it', async () => {
+    const api = fakeApi([])
+    let fail = true
+    api.championSquare = vi.fn(async (id: string) => {
+      if (fail) throw new Error('offline')
+      return `/cache/${id}.png`
+    })
+    let now = 0
+    const store = createIconStore(api, () => now)
+    await store.square('Ahri')
+    // Inside the backoff window: no new request.
+    now = 1_000
+    await store.square('Ahri')
+    expect(api.championSquare).toHaveBeenCalledTimes(1)
+    // After it: asks again; the connection is back.
+    fail = false
+    now = 5_000
+    await store.square('Ahri')
+    expect(api.championSquare).toHaveBeenCalledTimes(2)
+    expect(store.lookup.squares['Ahri']).toBe('asset:///cache/Ahri.png')
+  })
+  it('doubles the backoff after each failure', async () => {
+    const api = fakeApi([])
+    api.championSquare = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    let now = 0
+    const store = createIconStore(api, () => now)
+    await store.square('Ahri') // fails at 0: next try from 5 s
+    now = 5_000
+    await store.square('Ahri') // fails at 5 s: next try from 15 s
+    now = 14_000
+    await store.square('Ahri')
+    expect(api.championSquare).toHaveBeenCalledTimes(2)
+    now = 15_000
+    await store.square('Ahri')
+    expect(api.championSquare).toHaveBeenCalledTimes(3)
+  })
+})
