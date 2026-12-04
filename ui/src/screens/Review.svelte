@@ -60,7 +60,10 @@
   const range = $derived(moment && review ? scrubRange(moment.t, review.duration) : null)
   const ids = $derived(info && game ? { videoId: info.video_id, gameId: game.game_id } : null)
 
+  // Opening another game before the last one loaded: the last click wins.
+  let openSeq = 0
   async function open(g: GameRef) {
+    const seq = ++openSeq
     game = g
     review = null
     moment = null
@@ -70,14 +73,16 @@
     error = null
     loading = true
     try {
-      review = await commands.reviewMoments(g)
+      const r = await commands.reviewMoments(g)
+      if (seq !== openSeq) return
+      review = r
       focus = review.moments[0]?.focus[0] ?? review.players[0]?.player ?? null
       if (review.moments.length) select(review.moments[0])
       if (info) sync = await videoApi.state({ videoId: info.video_id, gameId: g.game_id })
     } catch (e) {
-      error = String(e)
+      if (seq === openSeq) error = String(e)
     } finally {
-      loading = false
+      if (seq === openSeq) loading = false
     }
   }
 
@@ -87,14 +92,21 @@
     if (m.focus.length && !(focus && m.focus.includes(focus))) focus = m.focus[0]
   }
 
-  // The minimap follows the scrub position and the focused player.
+  // The minimap follows the scrub position and the focused player. Scrubbing
+  // fires many requests: only the latest one's answer is shown.
+  let frameSeq = 0
   $effect(() => {
     if (!game || !review) return
     const [g, at, who] = [game, t, focus]
+    const seq = ++frameSeq
     commands
       .reviewFrame(g, at, who)
-      .then((f) => (frame = f))
-      .catch((e) => (error = String(e)))
+      .then((f) => {
+        if (seq === frameSeq) frame = f
+      })
+      .catch((e) => {
+        if (seq === frameSeq) error = String(e)
+      })
   })
 
   // With a synced recording, the video follows the scrub position too.

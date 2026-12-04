@@ -114,6 +114,12 @@ impl AppState {
         Ok(loaded)
     }
 
+    pub fn close_review_game(&self) {
+        if let Ok(mut slot) = self.review.lock() {
+            *slot = None;
+        }
+    }
+
     pub fn settings(&self) -> Settings {
         Settings::load(&self.settings_file)
     }
@@ -278,6 +284,8 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
     let data_dir = state.paths().ok().and_then(|p| p.data_dir);
     let generation = state.games().begin(data_dir.is_some());
+    // A game opened from the old data path is gone with it.
+    state.close_review_game();
     let Some(dir) = data_dir else {
         return;
     };
