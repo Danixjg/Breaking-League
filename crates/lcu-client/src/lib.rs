@@ -5,17 +5,23 @@
 //! [`LiveDraft`] in `core-model` terms. It never automates the client: GET only,
 //! to 127.0.0.1 only (tested).
 //!
-//! Updates are read by polling [`LcuClient::session`] (the app polls once a
-//! second); the WAMP WebSocket subscription in the spec is a later optimisation.
+//! Updates: [`LcuClient::subscribe`] opens the client's WebSocket and
+//! subscribes (WAMP) to champ select changes; [`LcuClient::session`] reads the
+//! current state once (and is the fallback if the socket can't be opened).
 
 mod client;
+mod events;
 mod lockfile;
+mod process;
 mod session;
 
 pub use client::LcuClient;
+pub use events::{parse_event, subscribe_message, SessionEvent, Subscription, SESSION_EVENT};
 pub use lockfile::{
-    find_credentials, lockfile_candidates, parse_command_line, parse_lockfile, Credentials,
+    credentials_or, find_credentials, lockfile_candidates, parse_command_line, parse_lockfile,
+    Credentials,
 };
+pub use process::{credentials_from_processes, is_client_ux, running_client_credentials};
 pub use session::{
     is_unknown_champion, map_session, unknown_champion, LiveDraft, LivePlayer, LiveTurn, Phase,
     SKIPPED_BAN,

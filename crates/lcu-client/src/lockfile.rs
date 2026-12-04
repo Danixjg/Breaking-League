@@ -95,6 +95,16 @@ pub fn find_credentials(candidates: &[PathBuf]) -> Result<Credentials, LcuError>
     Err(LcuError::NotRunning)
 }
 
+/// The lockfile's credentials, else `from_process` (the running client's
+/// command line) when no lockfile is found or it's unreadable; the lockfile's
+/// error when both fail.
+pub fn credentials_or(
+    candidates: &[PathBuf],
+    from_process: impl FnOnce() -> Option<Credentials>,
+) -> Result<Credentials, LcuError> {
+    find_credentials(candidates).or_else(|e| from_process().ok_or(e))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -144,6 +154,33 @@ mod tests {
         assert_eq!(c.port, 4242);
         assert!(matches!(
             find_credentials(&[missing]),
+            Err(LcuError::NotRunning)
+        ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_process_command_line_is_the_fallback() {
+        let dir = std::env::temp_dir().join(format!("lcu-fallback-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing");
+        let present = dir.join("lockfile");
+        std::fs::write(&present, "LeagueClient:1:4242:pw:https").unwrap();
+        let from_process = || {
+            Some(Credentials {
+                port: 5555,
+                password: "proc".into(),
+            })
+        };
+        // A lockfile wins; the process list isn't read.
+        let c = credentials_or(std::slice::from_ref(&present), || unreachable!()).unwrap();
+        assert_eq!(c.port, 4242);
+        // No lockfile: the running client's command line.
+        let c = credentials_or(std::slice::from_ref(&missing), from_process).unwrap();
+        assert_eq!(c.port, 5555);
+        // Neither: not running.
+        assert!(matches!(
+            credentials_or(&[missing], || None),
             Err(LcuError::NotRunning)
         ));
         let _ = std::fs::remove_dir_all(dir);

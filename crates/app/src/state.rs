@@ -233,31 +233,60 @@ pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cach
     });
 }
 
-/// Poll the League client once a second (GET only) and notify the UI on change.
-/// Reconnects when the client restarts (new lockfile, new port and password).
-pub fn poll_league_client(app: tauri::AppHandle) {
+/// Follow the League client and notify the UI on change: connect (lockfile,
+/// else the client process), read the session once (GET), then follow the
+/// client's WebSocket pushes. If the socket can't be opened, poll once a second
+/// instead. Reconnects when the client restarts (new port and password).
+pub fn follow_league_client(app: tauri::AppHandle) {
     std::thread::spawn(move || {
-        let mut client: Option<LcuClient> = None;
-        loop {
-            if client.is_none() {
-                client = LcuClient::connect().ok();
-            }
+        let publish = |result: Result<Option<LiveDraft>, lcu_client::LcuError>| {
             let state = app.state::<AppState>();
-            let result = match (&client, state.champions()) {
-                (Some(c), Ok(base)) => c.session(|key| base.by_key(key).map(|ch| ch.id.clone())),
-                _ => Err(lcu_client::LcuError::NotRunning),
-            };
-            if result.is_err() {
-                client = None;
-            }
             let status = LcuStatus::from_poll(&result);
-            let draft = result.ok().flatten();
-            if let Ok(true) = state.set_live(status.clone(), draft) {
+            if let Ok(true) = state.set_live(status.clone(), result.ok().flatten()) {
                 if let Err(e) = (LiveDraftChanged { status }).emit(&app) {
                     eprintln!("could not notify the UI: {e}");
                 }
             }
-            std::thread::sleep(std::time::Duration::from_secs(1));
+        };
+        let resolve = |key: u32| {
+            let base = app.state::<AppState>().champions().ok()?;
+            base.by_key(key).map(|c| c.id.clone())
+        };
+        let pause = || std::thread::sleep(std::time::Duration::from_secs(1));
+        loop {
+            let Ok(client) = LcuClient::connect() else {
+                publish(Err(lcu_client::LcuError::NotRunning));
+                pause();
+                continue;
+            };
+            let first = client.session(resolve);
+            let connected = first.is_ok();
+            publish(first);
+            if !connected {
+                pause();
+                continue;
+            }
+            match client.subscribe() {
+                Ok(mut sub) => {
+                    // Until the client quits or the socket drops; then reconnect.
+                    while let Ok(draft) = sub.next_draft(resolve) {
+                        publish(Ok(draft));
+                    }
+                }
+                Err(e) => {
+                    eprintln!("League client WebSocket unavailable, polling instead: {e}");
+                    loop {
+                        pause();
+                        let result = client.session(resolve);
+                        let failed = result.is_err();
+                        publish(result);
+                        if failed {
+                            break;
+                        }
+                    }
+                }
+            }
+            pause();
         }
     });
 }
@@ -274,7 +303,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     allow_assets(&handle, &cache_dir)?;
     download_missing_assets(handle.clone(), champions, cache_dir);
     load_games_in_background(handle.clone());
-    poll_league_client(handle);
+    follow_league_client(handle);
     Ok(())
 }
 
