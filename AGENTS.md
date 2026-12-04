@@ -14,6 +14,26 @@ git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
 ```
 `git -C stl-hackathon-2026-grid-starter pull` brings in new data. Never copy, upload or re-host it; the license allows local use only, until the hackathon ends. `meta/*.csv` also holds VALORANT rows: filter on `title == "lol"`.
 
+## Worktree per lane
+Each lane works in its own git worktree next to the main checkout, never by switching branches in it:
+```bash
+git worktree add ../Breaking-League-<lane> -b agent/<lane>-<topic> origin/main
+```
+`Breaking-League/` (main) is for integration only. One branch per PR, cut from fresh `origin/main`; after a merge, start the next branch from the new `main`. All worktrees share `../stl-hackathon-2026-grid-starter`. The git stash is shared too: don't use bare `git stash`.
+
+## Commands
+| What | Command |
+|---|---|
+| Desktop app (dev) | `cargo tauri dev` |
+| Windows installer | `npm --prefix ui ci` then `cargo tauri build` (what CI's *Windows installer* job runs) |
+| Data Dragon sheets, minimap | `cargo run -p champions --features refresh --bin refresh` (`-- --snapshot` also updates the vendored JSON) |
+| GRID census | `cargo run --release -p grid-adapter --bin census` → `.cache/census.json` |
+| Golden fixtures | `python tools/fixtures/make_expected.py` → `.cache/fixtures/expected/` |
+| Data tests | `cargo test --workspace -- --ignored` (after the fixtures; `STL_DATA_DIR` if the clone isn't the sibling) |
+| Pre-commit check | `scripts/check-no-data.sh` or `scripts/check-no-data.ps1` |
+
+Lanes that add a binary (e.g. Draft/Predict `train`) add a row here in the same PR.
+
 ## Rules (all agents)
 - **Never commit GRID data or anything derived from it** (`.zst`, `.jsonl`, `meta/` copies, extracts, trained models, caches), and never commit video files. Data lives in a sibling clone of Cloud9's repo; read it via `STL_DATA_DIR` (default `../stl-hackathon-2026-grid-starter`). Derived output goes in `target/` or `.cache/` (both ignored). Check `git diff --cached --name-only` before every commit; never `git add -A`.
 - **Test data:** synthetic fixtures with invented values can be committed. Anything derived from GRID (golden summaries, labels, excerpts) lives in `.cache/` and is never committed; tests that need it are `#[ignore]` and run locally.
@@ -22,4 +42,4 @@ git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
 - No `unwrap()`/`expect()` in library code; use `thiserror` errors. Binaries may use `anyhow`.
 - Change `core-model` only through the Foundation agent (open an issue/PR tagged `contract`).
 - New dependencies must be listed in your PR description with the reason.
-- Branch `agent/<name>`; small PRs into `main`.
+- Branch `agent/<lane>-<topic>`, one per PR; small PRs into `main`. Merge your own PR (`gh pr merge --merge`) as soon as every CI check is green and no review thread is unresolved; don't wait for a bot review. Fix real findings with a test; bot comments that arrive after the merge go in a follow-up PR.
