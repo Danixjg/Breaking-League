@@ -1,9 +1,10 @@
 //! One series feed -> `GameRecord`s, per feed session.
 //!
 //! Drafts come from `team-picked-character` / `team-banned-character` in event
-//! order. Teams, sides, participants, winner and final items come from the last
-//! full `seriesState` of the session. Roles are inferred per team
-//! ([`crate::roles`]). Games rolled back with
+//! order; `team-!picked-character` / `team-!banned-character` undo the latest
+//! matching action of a game that hasn't started. Teams, sides, participants,
+//! winner and final items come from the last full `seriesState` of the session.
+//! Roles are inferred per team ([`crate::roles`]). Games rolled back with
 //! `series-!started-game`, or missing from that final state, are dropped.
 
 use crate::envelope::{Event, FeedReader};
@@ -124,6 +125,7 @@ struct NamedState {
     name: Option<String>,
 }
 
+#[derive(PartialEq)]
 struct RawDraft {
     kind: ActionKind,
     team: String,
@@ -139,6 +141,8 @@ struct GameAcc {
     roles: HashMap<String, RoleEvidence>,
     /// Player positions per event in the laning window.
     laning: Vec<HashMap<String, (f64, f64)>>,
+    /// `series-started-game` seen: the draft is over.
+    started: bool,
 }
 
 #[derive(Default)]
@@ -215,10 +219,16 @@ impl SessionAcc {
             self.item_events.push(item);
         }
         match e.kind.as_str() {
+            "series-started-game" => {
+                self.game(&e.target.id).started = true;
+            }
             "series-!started-game" => {
                 self.rolled_back.insert(e.target.id.clone());
             }
-            "team-picked-character" | "team-banned-character" => {
+            "team-picked-character"
+            | "team-banned-character"
+            | "team-!picked-character"
+            | "team-!banned-character" => {
                 if let Some(gid) = current {
                     let name = e
                         .target
@@ -227,16 +237,27 @@ impl SessionAcc {
                         .and_then(|s| serde_json::from_str::<NamedState>(s.get()).ok())
                         .and_then(|s| s.name)
                         .unwrap_or_default();
-                    let kind = if e.kind == "team-picked-character" {
+                    let kind = if e.kind.ends_with("picked-character") {
                         ActionKind::Pick
                     } else {
                         ActionKind::Ban
                     };
-                    self.game(&gid).draft.push(RawDraft {
+                    let action = RawDraft {
                         kind,
                         team: e.actor.id.clone(),
                         champion_name: name,
-                    });
+                    };
+                    let game = self.game(&gid);
+                    if !e.kind.starts_with("team-!") {
+                        game.draft.push(action);
+                    } else if !game.started {
+                        // An undo removes the latest matching action. Once the game has
+                        // started, undos come from a rollback of the *next* game that GRID
+                        // files under this one (seen in 2825045): ignored.
+                        if let Some(i) = game.draft.iter().rposition(|d| *d == action) {
+                            game.draft.remove(i);
+                        }
+                    }
                 }
             }
             "team-won-game" => {
