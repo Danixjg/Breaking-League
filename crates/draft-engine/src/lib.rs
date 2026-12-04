@@ -3,6 +3,10 @@
 //! One scoring core ([`DraftModel`]) with three views: [`DraftModel::suggest_bans`],
 //! [`DraftModel::suggest_picks`] and [`DraftModel::plan_pick_order`]. Every
 //! suggestion carries [`Evidence`] with sample sizes.
+//!
+//! The App loads the trained model with [`DraftModel::load`] from
+//! `<cache>/`[`DRAFT_MODEL_FILE`]; `cargo run --release -p draft-engine --bin train`
+//! writes it (and `<cache>/`[`DRAFT_METRICS_FILE`]) from the GRID data.
 
 mod state;
 
@@ -18,7 +22,14 @@ mod plan;
 pub use plan::{PickPlan, PlannedPick};
 mod metrics;
 
-pub use metrics::{is_test_draft, DraftMetrics, HitRate};
+pub use metrics::{
+    is_test_draft, is_validation_draft, is_validation_series, DraftMetrics, HitRate,
+};
 mod store;
 
-pub use store::{ModelError, DRAFT_MODEL_FILE, MODEL_FORMAT};
+pub use store::{
+    collect_games, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC,
+};
+mod train;
+
+pub use train::{fit, train_and_report, DraftReport, OutputPaths, METRIC_K};

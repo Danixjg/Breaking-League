@@ -13,6 +13,10 @@ core-model.workspace = true
 champions.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+# Model files (.cache/models/draft.bin), same encoding as predict.
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
+# `--bin train` reads the GRID data through the MatchSource implementation.
+grid-adapter = { path = "../grid-adapter" }
 
 [dev-dependencies]
 # Test-only stopgap GRID reader (draft-engine/tests/support/grid_lite.rs) until grid-adapter lands.

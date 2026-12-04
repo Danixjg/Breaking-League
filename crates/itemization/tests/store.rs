@@ -6,7 +6,7 @@ mod synth;
 
 use champions::Champions;
 use core_model::{GameRecord, GameRef, MatchSource, Timeline};
-use itemization::{ItemModel, ItemParams, ModelError, ITEM_MODEL_FILE, MODEL_FORMAT};
+use itemization::{ItemModel, ItemParams, ModelError, ITEM_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};
 use std::path::PathBuf;
 use synth::*;
 
@@ -76,18 +76,26 @@ fn save_then_load_round_trips() {
 #[test]
 fn load_errors_are_typed() {
     let dir = scratch("errors");
-    let path = dir.join("items.json");
-    assert!(matches!(ItemModel::load(&path), Err(ModelError::Io { .. })));
+    let path = dir.join("items.bin");
+    match ItemModel::load(&path) {
+        Err(e @ ModelError::Io { .. }) => assert!(e.to_string().contains("items.bin"), "{e}"),
+        other => panic!("expected Io, got {other:?}"),
+    }
     std::fs::write(&path, "{").unwrap();
     assert!(matches!(
         ItemModel::load(&path),
-        Err(ModelError::Json { .. })
+        Err(ModelError::NotAModel { .. })
     ));
-    std::fs::write(
-        &path,
-        format!("{{\"format\":{},\"model\":{{}}}}", MODEL_FORMAT + 7),
-    )
-    .unwrap();
+    let bytes = train(&dataset(5, 5)).to_bytes().unwrap();
+    assert!(bytes.starts_with(MODEL_MAGIC));
+    std::fs::write(&path, &bytes[..bytes.len() - 2]).unwrap();
+    assert!(matches!(
+        ItemModel::load(&path),
+        Err(ModelError::Decode { .. })
+    ));
+    let mut stale = bytes.clone();
+    stale[8..12].copy_from_slice(&(MODEL_FORMAT + 7).to_le_bytes());
+    std::fs::write(&path, stale).unwrap();
     assert!(matches!(
         ItemModel::load(&path),
         Err(ModelError::Format { found, .. }) if found == MODEL_FORMAT + 7

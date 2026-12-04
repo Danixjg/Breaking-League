@@ -1,10 +1,11 @@
 //! Top-k hit rates of real bans and picks, against a global-presence baseline,
 //! and a grid search of the scoring weights on training games.
 
-use crate::model::{is_training_draft, DraftModel, Weights};
+use crate::model::{DraftModel, Weights};
 use crate::state::DraftState;
-use core_model::split::is_test;
-use core_model::{ActionKind, ChampionId, GameRecord, Role, Side};
+use champions::Champions;
+use core_model::split::{fnv1a64, is_test};
+use core_model::{ActionKind, ChampionId, GameRecord, Role, SeriesId, Side};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
@@ -40,6 +41,16 @@ pub struct DraftMetrics {
     pub pick_baseline: HitRate,
     /// Stronger reference: presence ranking restricted to the picker's role.
     pub pick_baseline_role: HitRate,
+}
+
+/// Training series set aside to choose the weights (never test series).
+pub fn is_validation_series(series: &SeriesId) -> bool {
+    !is_test(series) && fnv1a64(series.0.as_bytes()) % 5 == 1
+}
+
+/// Validation games for weight tuning: valid game 1 of validation series.
+pub fn is_validation_draft(g: &GameRecord) -> bool {
+    g.game.valid && g.game.game_number == 1 && is_validation_series(&g.game.series_id)
 }
 
 /// Held-out games for draft metrics: valid game 1 of test series.
@@ -122,38 +133,51 @@ impl DraftModel {
         m
     }
 
-    /// Grid search of the weights on training games only (valid game 1, not test).
-    /// Maximises ban + pick top-`k` hits. Returns the metrics of the chosen weights.
-    pub fn tune(&mut self, games: &[GameRecord], k: usize) -> DraftMetrics {
-        let train: Vec<&GameRecord> = games.iter().filter(|g| is_training_draft(g)).collect();
-        let mut best: Option<(u32, Weights, DraftMetrics)> = None;
-        for &win in &[0.0, 0.5, 1.0] {
-            for &response in &[0.0, 0.1, 0.3, 1.0] {
-                for &role_fit in &[0.0, 0.25, 0.5, 1.0] {
-                    let w = Weights {
-                        win,
-                        response,
-                        role_fit,
-                        ..self.weights
-                    };
-                    let m = self.clone().with_weights(w).evaluate_inner(
-                        train.iter().copied(),
-                        k,
-                        false,
-                    );
-                    let hits = m.ban_model.hits + m.pick_model.hits;
-                    if best.as_ref().is_none_or(|b| hits > b.0) {
-                        best = Some((hits, w, m));
+    /// Grid search of the weights on training series only: statistics come from the
+    /// training series minus a validation slice ([`is_validation_draft`]), and the
+    /// weights that maximise ban + pick top-`k` hits on that slice are kept. Test
+    /// series are never looked at. Returns the validation metrics of the chosen
+    /// weights (with baselines); without validation games the weights are unchanged.
+    pub fn tune(&mut self, games: &[GameRecord], champions: &Champions, k: usize) -> DraftMetrics {
+        let fit: Vec<GameRecord> = games
+            .iter()
+            .filter(|g| !is_validation_series(&g.game.series_id))
+            .cloned()
+            .collect();
+        let val: Vec<&GameRecord> = games.iter().filter(|g| is_validation_draft(g)).collect();
+        if val.is_empty() {
+            return DraftMetrics::default();
+        }
+        let partial = DraftModel::train(&fit, champions);
+        let mut best: Option<(u32, Weights)> = None;
+        for &presence in &[0.5, 1.0, 2.0] {
+            for &win in &[0.0, 0.5, 1.0] {
+                for &response in &[0.0, 0.1, 0.3, 1.0] {
+                    for &role_fit in &[0.0, 0.25, 0.5, 1.0] {
+                        let w = Weights {
+                            presence,
+                            win,
+                            response,
+                            role_fit,
+                            ..self.weights
+                        };
+                        let m = partial.clone().with_weights(w).evaluate_inner(
+                            val.iter().copied(),
+                            k,
+                            false,
+                        );
+                        let hits = m.ban_model.hits + m.pick_model.hits;
+                        if best.is_none_or(|b| hits > b.0) {
+                            best = Some((hits, w));
+                        }
                     }
                 }
             }
         }
-        match best {
-            Some((_, w, m)) => {
-                self.weights = w;
-                m
-            }
-            None => DraftMetrics::default(),
-        }
+        let Some((_, w)) = best else {
+            return DraftMetrics::default();
+        };
+        self.weights = w;
+        partial.with_weights(w).evaluate(val, k)
     }
 }
