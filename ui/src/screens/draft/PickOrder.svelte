@@ -7,7 +7,7 @@
 </script>
 
 <div class="panel">
-  <h2>Pick order {#if view.stub}<span class="stub-badge">stub engine</span>{/if}</h2>
+  <h2>Pick order {#if view.stub}<span class="stub-badge" title="No trained draft model: see Settings">no model</span>{/if}</h2>
   {#if view.plan.rows.length === 0}
     <p class="muted">No open pick slots.</p>
   {:else}

@@ -14,7 +14,7 @@
     {:else}
       Draft complete
     {/if}
-    {#if view.stub}<span class="stub-badge" title="draft-engine isn't merged yet: placeholder ranking, no statistics">stub engine</span>{/if}
+    {#if view.stub}<span class="stub-badge" title="No trained draft model loaded: suggestions carry no statistics. See Settings for how to build it.">no model</span>{/if}
   </h2>
   <ol>
     {#each view.suggestions as s, i (s.champion)}
@@ -27,7 +27,7 @@
             {#each s.evidence as e, j (j)}
               <span class="evidence">{e}</span>
             {:else}
-              <span class="evidence">No statistics (stub engine)</span>
+              <span class="evidence">No statistics (model not built)</span>
             {/each}
           </span>
         </button>

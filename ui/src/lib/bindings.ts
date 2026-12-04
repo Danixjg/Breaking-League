@@ -61,6 +61,11 @@ export const commands = {
 	lessonNewRun: (lesson: Lesson, options?: InvokeOptions) => __TAURI_INVOKE<LessonRun>("lesson_new_run", { lesson }, options),
 	lessonApply: (lesson: Lesson, run: LessonRun, event: RunEvent, options?: InvokeOptions) => __TAURI_INVOKE<Transition>("lesson_apply", { lesson, run, event }, options),
 	lessonScore: (lesson: Lesson, run: LessonRun, options?: InvokeOptions) => __TAURI_INVOKE<Score>("lesson_score", { lesson, run }, options),
+	/**
+	 *  Each trained model, whether it loaded and how to build it, plus the startup
+	 *  banner line when any is missing.
+	 */
+	modelsStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsReport>("models_status", undefined, options),
 };
 
 /** Events */
@@ -152,7 +157,7 @@ export type DraftView = {
 	players: PlayerView[],
 	can_undo: boolean,
 	complete: boolean,
-	/**  Suggestions come from the stub engine (draft-engine not merged yet). */
+	/**  No trained draft model is loaded: suggestions carry no statistics. */
 	stub: boolean,
 };
 
@@ -322,6 +327,25 @@ export type MapBounds = {
 export type MapMarker = {
 	key: string,
 	at: Vec2,
+};
+
+/**  One model as Settings and the "models missing" banner show it. */
+export type ModelStatus = {
+	/**  "Draft", "Items" or "Predict". */
+	name: string,
+	path: string,
+	loaded: boolean,
+	/**  Why it isn't loaded (missing, corrupt, outdated); empty when loaded. */
+	problem: string,
+	/**  How to build it (shown when it isn't loaded). */
+	build: string,
+};
+
+/**  What `models_status` returns. */
+export type ModelsReport = {
+	models: ModelStatus[],
+	/**  One line for the app's banner; `None` when every model is loaded. */
+	banner: string | null,
 };
 
 export type Moment = {

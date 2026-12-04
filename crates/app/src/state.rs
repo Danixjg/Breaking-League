@@ -1,7 +1,7 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
-use crate::engines::draft::DraftModel;
 use crate::live::LcuStatus;
+use crate::models::{load_models, Models};
 use crate::sandbox::Sandbox;
 use crate::{ddragon, paths};
 use champions::Champions;
@@ -30,18 +30,18 @@ pub struct LiveDraftChanged {
 pub struct AppState {
     champions: RwLock<Arc<Champions>>,
     paths: RwLock<paths::ResolvedPaths>,
-    draft_model: RwLock<Arc<DraftModel>>,
+    models: RwLock<Arc<Models>>,
     sandbox: Mutex<Sandbox>,
     live: Mutex<(LcuStatus, Option<LiveDraft>)>,
 }
 
 impl AppState {
     pub fn new(champions: Champions, paths: paths::ResolvedPaths) -> Self {
-        let model = DraftModel::stub(&champions);
+        let models = load_models(&paths.cache_dir, &champions);
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
-            draft_model: RwLock::new(Arc::new(model)),
+            models: RwLock::new(Arc::new(models)),
             sandbox: Mutex::new(Sandbox::default()),
             live: Mutex::new((LcuStatus::not_running(), None)),
         }
@@ -66,11 +66,12 @@ impl AppState {
         Ok(self.paths()?.cache_dir)
     }
 
-    pub fn draft_model(&self) -> Result<Arc<DraftModel>, String> {
-        self.draft_model
+    /// The trained models (loaded once at startup; untrained fallbacks if missing).
+    pub fn models(&self) -> Result<Arc<Models>, String> {
+        self.models
             .read()
             .map(|m| Arc::clone(&m))
-            .map_err(|_| "draft model lock poisoned".to_string())
+            .map_err(|_| "models lock poisoned".to_string())
     }
 
     /// Latest League client status and champ select (updated by the poller).

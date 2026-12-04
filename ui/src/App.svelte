@@ -19,6 +19,12 @@
   function onHash() {
     nav.go(screenFromHash(location.hash, DEV))
   }
+  // Startup check: trained models in the cache (Settings explains how to build them).
+  let modelsBanner = $state<string | null>(null)
+  commands
+    .modelsStatus()
+    .then((r) => (modelsBanner = r.banner))
+    .catch(() => {})
 </script>
 
 <svelte:window onhashchange={onHash} />
@@ -35,6 +41,13 @@
     </nav>
     <span class="status" title={status}>{status}</span>
   </header>
+
+  {#if modelsBanner}
+    <p class="models-banner" role="status">
+      {modelsBanner}
+      <button class="link" onclick={() => nav.go('settings')}>Open Settings</button>
+    </p>
+  {/if}
 
   <main>
     {#if nav.current.screen === 'draft'}
@@ -75,5 +88,10 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
   main { flex: 1; padding: 22px 28px; overflow: auto; }
+  .models-banner {
+    margin: 0; padding: 8px 28px; font-size: 12px; color: var(--gold);
+    border-bottom: 1px solid var(--frame); background: rgba(200, 155, 60, 0.08);
+  }
+  .link { background: none; border: none; padding: 0 0 0 8px; color: var(--gold-bright); text-decoration: underline; cursor: pointer; }
   footer { padding: 12px 28px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--frame); }
 </style>

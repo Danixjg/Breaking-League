@@ -100,7 +100,7 @@ pub struct DraftView {
     pub players: Vec<PlayerView>,
     pub can_undo: bool,
     pub complete: bool,
-    /// Suggestions come from the stub engine (draft-engine not merged yet).
+    /// No trained draft model is loaded: suggestions carry no statistics.
     pub stub: bool,
 }
 
@@ -417,7 +417,7 @@ mod tests {
         let c = champs();
         draft_view(
             s,
-            &DraftModel::stub(&c),
+            &DraftModel::train(&[], &c),
             &c,
             DraftSource::Sandbox,
             None,
@@ -480,7 +480,7 @@ mod tests {
     fn suggestions_never_include_taken_champions() {
         let mut s = state(F::Tournament);
         let c = champs();
-        let model = DraftModel::stub(&c);
+        let model = DraftModel::train(&[], &c);
         let first = model.suggest_bans(&s, 1)[0].champion.clone();
         s.apply(S::Blue, K::Ban, first.clone()).unwrap();
         let v = view(&s);
