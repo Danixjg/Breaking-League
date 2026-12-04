@@ -9,6 +9,7 @@
   import {
     commands,
     events,
+    type AnchorCandidate,
     type FrameView,
     type GameRef,
     type Lesson,
@@ -39,6 +40,8 @@
   let loading = $state(false)
 
   let info = $state<VideoInfo | null>(null)
+  /** Known events of the open game to sync a recording against. */
+  let candidates = $state<AnchorCandidate[]>([])
   let sync = $state<SyncState | null>(null)
   let player = $state<Player | null>(null)
   let drawing = $state(false)
@@ -69,6 +72,7 @@
     frame = null
     lesson = null
     sync = null
+    candidates = []
     error = null
     loading = true
     try {
@@ -77,6 +81,12 @@
       review = r
       focus = review.moments[0]?.focus[0] ?? review.players[0]?.player ?? null
       if (review.moments.length) select(review.moments[0])
+      commands
+        .reviewSyncCandidates(g)
+        .then((c) => {
+          if (seq === openSeq) candidates = c
+        })
+        .catch(() => {})
       if (info) sync = await videoApi.state({ videoId: info.video_id, gameId: g.game_id })
     } catch (e) {
       if (seq === openSeq) error = String(e)
@@ -160,7 +170,7 @@
       {player}
       videoId={info.video_id}
       gameId={game.game_id}
-      candidates={[]}
+      {candidates}
       {sync}
       drawingMinimap={drawing}
       onsync={(s) => (sync = s)}

@@ -104,6 +104,8 @@ export const commands = {
 	 *  (question → reveal when a prediction model is loaded, tags only otherwise).
 	 */
 	lessonBuild: (game: GameRef, focus: string, options?: InvokeOptions) => __TAURI_INVOKE<Lesson>("lesson_build", { game, focus }, options),
+	/**  Sync anchors for a recording of `game`: known events from its timeline. */
+	reviewSyncCandidates: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<AnchorCandidate[]>("review_sync_candidates", { game }, options),
 };
 
 /** Events */

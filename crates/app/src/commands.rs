@@ -382,3 +382,13 @@ pub fn lesson_build(
         ),
     })
 }
+
+/// Sync anchors for a recording of `game`: known events from its timeline.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn review_sync_candidates(
+    state: State<'_, AppState>,
+    game: core_model::GameRef,
+) -> Result<Vec<video::calibration::AnchorCandidate>, String> {
+    Ok(crate::review::sync_candidates(&*state.review_game(&game)?))
+}
