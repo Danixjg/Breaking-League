@@ -6,14 +6,14 @@
 
 use champions::{png_size, Champions};
 use core_model::ChampionId;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DdragonError {
     #[error("download of {url} failed: {message}")]
     Http { url: String, message: String },
-    #[error("{url} did not return a PNG image")]
+    #[error("{url} did not return a complete PNG image")]
     NotPng { url: String },
     #[error("could not write {path}: {source}")]
     Write {
@@ -45,7 +45,34 @@ pub fn square_path(base: &Champions, cache_dir: &Path, id: &ChampionId) -> PathB
         .join(format!("{}.png", id.0))
 }
 
-/// Sprite sheets and the minimap that aren't cached yet (14 sheets + 1 map, ~5 MB).
+/// The chunk every PNG ends with; a truncated file doesn't have it.
+const IEND: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82];
+
+/// A whole PNG: a valid header and the closing IEND chunk.
+pub fn is_complete_png(bytes: &[u8]) -> bool {
+    png_size(bytes).is_some() && bytes.ends_with(&IEND)
+}
+
+/// Whether a cached file is a whole PNG, reading only its header and its last
+/// 12 bytes. A missing, corrupt or truncated file is not.
+pub fn cached_png_ok(path: &Path) -> bool {
+    let check = || -> std::io::Result<bool> {
+        let mut file = std::fs::File::open(path)?;
+        let mut header = [0u8; 24];
+        file.read_exact(&mut header)?;
+        if png_size(&header).is_none() {
+            return Ok(false);
+        }
+        let mut tail = [0u8; 12];
+        file.seek(SeekFrom::End(-12))?;
+        file.read_exact(&mut tail)?;
+        Ok(tail == IEND)
+    };
+    check().unwrap_or(false)
+}
+
+/// Sprite sheets and the minimap that aren't cached yet, or whose cached file is
+/// corrupt or truncated (14 sheets + 1 map, ~5 MB).
 pub fn missing_assets(base: &Champions, cache_dir: &Path) -> Vec<Download> {
     base.sprite_sheets(cache_dir)
         .into_iter()
@@ -57,7 +84,7 @@ pub fn missing_assets(base: &Champions, cache_dir: &Path) -> Vec<Download> {
             url: base.minimap_url(),
             path: minimap_path(base, cache_dir),
         }))
-        .filter(|d| !d.path.exists())
+        .filter(|d| !cached_png_ok(&d.path))
         .collect()
 }
 
@@ -68,7 +95,7 @@ pub fn fetch_png(
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, DdragonError>,
 ) -> Result<(), DdragonError> {
     let bytes = fetch(&d.url)?;
-    if png_size(&bytes).is_none() {
+    if !is_complete_png(&bytes) {
         return Err(DdragonError::NotPng { url: d.url.clone() });
     }
     let write_err = |source| DdragonError::Write {
@@ -103,7 +130,7 @@ pub fn ensure_square(
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, DdragonError>,
 ) -> Result<PathBuf, DdragonError> {
     let path = square_path(base, cache_dir, id);
-    if !path.exists() {
+    if !cached_png_ok(&path) {
         fetch_png(
             &Download {
                 url: base.square_url(id),
@@ -207,6 +234,45 @@ mod tests {
         };
         assert_eq!(fetch_all(&plan, &fetch).len(), 1);
         assert_eq!(missing_assets(&b, &cache).len(), 1);
+    }
+
+    #[test]
+    fn corrupt_or_truncated_cached_sheets_are_downloaded_again() {
+        let b = base();
+        let cache = temp_dir("corrupt");
+        let fetch = |_: &str| Ok(fake_png(480, 144));
+        assert!(fetch_all(&missing_assets(&b, &cache), &fetch).is_empty());
+        let plan_all: Vec<_> = b.sprite_sheets(&cache).into_iter().collect();
+        let (_, truncated) = &plan_all[0];
+        let (_, garbage) = &plan_all[1];
+        let full = std::fs::read(truncated).unwrap();
+        std::fs::write(truncated, &full[..full.len() - 5]).unwrap();
+        std::fs::write(garbage, b"<html>error</html>").unwrap();
+
+        let plan = missing_assets(&b, &cache);
+        let paths: Vec<_> = plan.iter().map(|d| &d.path).collect();
+        assert_eq!(paths, vec![truncated, garbage]);
+        let sheets = crate::icons::icon_sheets(&b, &cache);
+        assert_eq!(sheets.missing.len(), 2, "{:?}", sheets.missing);
+
+        assert!(fetch_all(&plan, &fetch).is_empty());
+        assert!(missing_assets(&b, &cache).is_empty());
+    }
+
+    #[test]
+    fn a_truncated_download_is_rejected() {
+        let b = base();
+        let cache = temp_dir("truncated-download");
+        let plan = missing_assets(&b, &cache);
+        let fetch = |_: &str| {
+            let png = fake_png(480, 144);
+            Ok(png[..png.len() - 5].to_vec())
+        };
+        assert!(matches!(
+            fetch_all(&plan[..1], &fetch)[0],
+            DdragonError::NotPng { .. }
+        ));
+        assert!(!plan[0].path.exists());
     }
 
     #[test]

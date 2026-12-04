@@ -97,8 +97,12 @@ pub struct IconSheets {
     pub missing: Vec<String>,
 }
 
-/// Reads only the PNG header (24 bytes) of each cached sheet.
+/// Size of a cached sheet from its PNG header; `None` if it's missing, corrupt
+/// or truncated (then it's downloaded again).
 fn cached_png_size(path: &Path) -> Option<(u32, u32)> {
+    if !crate::ddragon::cached_png_ok(path) {
+        return None;
+    }
     let mut header = [0u8; 24];
     let mut file = std::fs::File::open(path).ok()?;
     file.read_exact(&mut header).ok()?;
