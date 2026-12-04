@@ -2,7 +2,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use core_model::{ActionKind, ChampionId, DraftAction, DraftFormat, Side};
-use draft_engine::{DraftError, DraftState, Turn};
+use draft_engine::{is_skipped_ban, DraftError, DraftState, Turn, NO_BAN};
 
 fn c(id: &str) -> ChampionId {
     ChampionId(id.into())
@@ -171,4 +171,60 @@ fn state_round_trips_through_serde() {
     let json = serde_json::to_string(&s).unwrap();
     let back: DraftState = serde_json::from_str(&json).unwrap();
     assert_eq!(back, s);
+}
+
+#[test]
+fn ranked_skipped_bans_count_towards_the_five() {
+    // Ranked: a player who doesn't ban (LCU champion 0) still uses a ban slot.
+    let mut s = DraftState::new(DraftFormat::RankedSolo, Side::Blue);
+    for i in 0..3 {
+        s.apply(Side::Blue, ActionKind::Ban, c(&format!("B{i}")))
+            .unwrap();
+    }
+    let skip = s.skip_ban(Side::Blue).unwrap();
+    assert!(is_skipped_ban(&skip));
+    s.skip_ban(Side::Blue).unwrap();
+    assert!(matches!(
+        s.skip_ban(Side::Blue),
+        Err(DraftError::WrongTurn { .. })
+    ));
+    for _ in 0..5 {
+        s.skip_ban(Side::Red).unwrap();
+    }
+    let t = s.next_turn().unwrap();
+    assert_eq!((t.seq, t.side, t.kind), (10, Side::Blue, ActionKind::Pick));
+    // A skipped ban takes no champion out of the pool.
+    assert!(!s.is_unavailable(&c(NO_BAN)));
+    assert_eq!(s.actions.iter().filter(|a| is_skipped_ban(a)).count(), 7);
+}
+
+#[test]
+fn tournament_skipped_ban_advances_only_on_a_ban_turn() {
+    let mut s = filled(DraftFormat::Tournament, 5);
+    let t = s.next_turn().unwrap();
+    assert_eq!((t.side, t.kind), (Side::Red, ActionKind::Ban));
+    let skip = s.skip_ban(Side::Red).unwrap();
+    assert_eq!(skip.seq, 5);
+    assert_eq!(skip.champion, c(NO_BAN));
+    let t = s.next_turn().unwrap();
+    assert_eq!((t.seq, t.side, t.kind), (6, Side::Blue, ActionKind::Pick));
+    assert!(matches!(
+        s.skip_ban(Side::Blue),
+        Err(DraftError::WrongTurn { .. })
+    ));
+    assert_eq!(s.undo(), Some(skip));
+    assert_eq!(s.next_turn().unwrap().seq, 5);
+}
+
+#[test]
+fn a_pick_needs_a_champion() {
+    let mut s = filled(DraftFormat::Tournament, 6);
+    assert_eq!(
+        s.apply(Side::Blue, ActionKind::Pick, c(NO_BAN)),
+        Err(DraftError::NoChampion)
+    );
+    // Applying an empty ban is the same as skipping it.
+    let mut s = filled(DraftFormat::Tournament, 0);
+    let a = s.apply(Side::Blue, ActionKind::Ban, c(NO_BAN)).unwrap();
+    assert!(is_skipped_ban(&a));
 }

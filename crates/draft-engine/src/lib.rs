@@ -6,7 +6,7 @@
 
 mod state;
 
-pub use state::{sequence, DraftError, DraftState, PlayerSlot, Turn};
+pub use state::{is_skipped_ban, sequence, DraftError, DraftState, PlayerSlot, Turn, NO_BAN};
 mod model;
 
 pub use model::{
