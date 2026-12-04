@@ -14,14 +14,35 @@ env:
 
 jobs:
   no-data:
-    name: No licensed data in git
-    runs-on: ubuntu-latest
+    name: No licensed data in git (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Scan tracked files
         run: |
           bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|mp4|mkv|webm)$' || true)
           if [ -n "$bad" ]; then echo "Licensed data, caches or videos are tracked:"; echo "$bad"; exit 1; fi
+      # The pre-commit scripts must pass a clean index and refuse a staged data file.
+      - name: Pre-commit script passes a clean index
+        run: |
+          scripts/check-no-data.sh
+          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -File scripts/check-no-data.ps1; fi
+      - name: Pre-commit script refuses staged data
+        run: |
+          mkdir -p .cache && echo synthetic > .cache/x.jsonl && echo synthetic > feed.zst
+          git add -f .cache/x.jsonl feed.zst
+          if scripts/check-no-data.sh; then echo "check-no-data.sh let data through"; exit 1; fi
+          if [ "$RUNNER_OS" = Windows ] && powershell -NoProfile -File scripts/check-no-data.ps1; then
+            echo "check-no-data.ps1 let data through"; exit 1
+          fi
+          git reset -q
 
   rust:
     name: Rust (${{ matrix.os }})
@@ -53,9 +74,12 @@ jobs:
           npm ci
           npm run build
       - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # Tests that need GRID data or downloaded sheets are #[ignore] and run locally.
       - run: cargo test --workspace
+      # Optional contract features have their own tests.
+      - run: cargo test -p core-model --features specta
 
   ui:
     name: Frontend
@@ -88,9 +112,15 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - working-directory: ui
         run: npm ci
+      # A clean clone must build the installer with nothing but the repo (no GRID data,
+      # no .cache): this is the `cargo tauri build` path from AGENTS.md.
+      - name: No data or cache in the clean clone
+        shell: bash
+        run: test ! -e .cache && test ! -e ../stl-hackathon-2026-grid-starter
       - name: Build installer
         run: ui/node_modules/.bin/tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
         with:
           name: breaking-league-windows
           path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
