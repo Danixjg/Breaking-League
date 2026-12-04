@@ -205,3 +205,63 @@ pub fn feed(events: Vec<Value>) -> String {
     }
     out
 }
+
+/// The game every timeline helper below refers to.
+pub const G: &str = "g1";
+
+/// A partial `seriesState` for game [`G`] at `clock`, with partial `teams`
+/// (e.g. `[{"id": BLUE, "players": [{"id": "p-blue-0", "netWorth": 600}]}]`).
+pub fn game_state(clock: i64, teams: Value, npcs: Value) -> Value {
+    json!({"seriesState": {"id": SERIES, "games": [{
+        "id": G, "clock": {"currentSeconds": clock}, "teams": teams, "nonPlayerCharacters": npcs,
+    }]}})
+}
+
+/// An in-game event for game [`G`] at `clock` carrying a partial state.
+pub fn at(
+    clock: i64,
+    kind: &str,
+    actor: (&str, &str),
+    target: (&str, &str),
+    teams: Value,
+) -> Value {
+    event(kind, actor, target, game_state(clock, teams, json!([])))
+}
+
+/// One player's partial game state.
+pub fn player(id: &str, fields: Value) -> Value {
+    let mut p = json!({"id": id});
+    if let (Some(obj), Value::Object(more)) = (p.as_object_mut(), fields) {
+        for (k, v) in more {
+            obj.insert(k, v);
+        }
+    }
+    p
+}
+
+/// Partial `teams` with the given players on the blue team.
+pub fn blue(players: Vec<Value>) -> Value {
+    json!([{"id": BLUE, "players": players}])
+}
+
+/// Sets `actor.state` (side, in-game position) on an event.
+pub fn with_actor(mut e: Value, side: &str, pos: Option<(f64, f64)>) -> Value {
+    let id = e["actor"]["id"].clone();
+    e["actor"]["state"] = json!({"id": id, "side": side, "game": {"id": id}});
+    if let Some((x, y)) = pos {
+        e["actor"]["state"]["game"]["position"] = json!({"x": x, "y": y});
+    }
+    e
+}
+
+/// Sets `target.state` with an in-game position (e.g. a kill victim).
+pub fn with_target_pos(mut e: Value, x: f64, y: f64) -> Value {
+    let id = e["target"]["id"].clone();
+    e["target"]["state"] = json!({"id": id, "game": {"id": id, "position": {"x": x, "y": y}}});
+    e
+}
+
+/// A game in progress (full state, game [`G`] not finished) so sides and map bounds are known.
+pub fn in_progress() -> Value {
+    full_state(&[(G, false, 0, None)], true)
+}
