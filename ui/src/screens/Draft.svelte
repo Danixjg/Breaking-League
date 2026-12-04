@@ -6,6 +6,7 @@
   import { liveBanner, takenChampions } from '../lib/draft'
   import { loadLibrary } from '../lib/libraryStore'
   import ChampionGrid from './draft/ChampionGrid.svelte'
+  import BuildSoFar from './draft/BuildSoFar.svelte'
   import PickOrder from './draft/PickOrder.svelte'
   import Players from './draft/Players.svelte'
   import Suggestions from './draft/Suggestions.svelte'
@@ -123,6 +124,7 @@
     </div>
     <div class="lower">
       <PickOrder view={shown} />
+      <BuildSoFar view={shown} />
       {#if sandbox && lib}<Players players={shown.players} champions={lib.champions} onchange={setPlayer} />{/if}
     </div>
   {:else if sandbox}
@@ -150,5 +152,5 @@
   .ban-for { display: flex; align-items: center; gap: 6px; font-family: Inter, 'Segoe UI', sans-serif; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--muted); }
   .board { display: flex; gap: 18px; align-items: flex-start; }
   .center { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .lower { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
 </style>
