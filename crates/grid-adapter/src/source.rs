@@ -63,7 +63,7 @@ impl GridSource {
         if let Some(g) = games.iter().find(|g| g.series_id != first.series_id) {
             return Err(GridError::UnknownGame(g.game_id.0.clone()));
         }
-        read_timelines(self.open(&first.series_id)?, games)
+        read_timelines(self.open(&first.series_id)?, games, &self.champions)
     }
 
     fn open(&self, id: &SeriesId) -> Result<FeedReader<ZstdLines>, GridError> {
@@ -93,6 +93,6 @@ impl MatchSource for GridSource {
 
     /// Reads the game's series feed and builds its timeline (see [`crate::timeline`]).
     fn timeline(&self, game: &GameRef) -> Result<Timeline, GridError> {
-        read_timeline(self.open(&game.series_id)?, game)
+        read_timeline(self.open(&game.series_id)?, game, &self.champions)
     }
 }

@@ -13,7 +13,8 @@
 //! - [`roles`]: role inference for `Participant::role`.
 //! - [`census`]: corpus-wide counts for the `census` binary.
 //!
-//! Not done yet (see the spec): purchase events (task 7).
+//! [`timeline`] also reports item purchases and undos; names come from the feed
+//! and are mapped to Data Dragon ids at the end of the game.
 
 pub mod census;
 pub mod envelope;
