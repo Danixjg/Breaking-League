@@ -420,3 +420,19 @@ fn fixture_roles_match_hand_labels() {
     }
     assert_eq!(checked, 60, "six games with champions");
 }
+
+/// Series 2877305 rolls its first game back (`series-!started-game`, then every
+/// draft action undone) and replays it under a new id.
+#[test]
+#[ignore = "needs GRID data"]
+fn rolled_back_game_2877305_is_dropped() {
+    let s = source().series(&SeriesId("2877305".into())).unwrap();
+    let ids: Vec<&str> = s.games().map(|g| g.game.game_id.0.as_str()).collect();
+    assert!(
+        !ids.contains(&"43f99b78-de6d-463b-bcc4-83a4f9408902"),
+        "{ids:?}"
+    );
+    let first = s.games().next().unwrap();
+    assert_eq!(first.game.game_number, 1);
+    assert_eq!(first.draft.actions.len(), 20);
+}
