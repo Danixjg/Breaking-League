@@ -16,6 +16,8 @@ workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# Only for examples/real_games.rs (local precision run on licensed data).
+grid-adapter = { path = "../grid-adapter" }
 
 [features]
 # One cached LLM summary per game (specs/04-review.md, optional). Off by default:
