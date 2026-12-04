@@ -98,6 +98,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::review_moments,
             commands::review_frame,
             commands::lesson_build,
+            commands::review_sync_candidates,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,

@@ -3,7 +3,7 @@
 //! (reading every feed takes a while) and reloaded when the data path changes.
 
 use crate::scout::{first_objectives, ScoutGame};
-use core_model::{GameRef, MatchSource, Timeline};
+use core_model::{GameRef, Timeline};
 use grid_adapter::{GridSource, SeriesEntry};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -162,27 +162,52 @@ pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), Stri
     Ok((games, errors))
 }
 
+/// Reads the timelines of some games of one series.
+pub type SeriesTimelines<'a, E> = dyn Fn(&[GameRef]) -> Result<Vec<Timeline>, E> + 'a;
+
 /// The games with their first-objective timings, from each valid game's
-/// timeline. If the very first timeline can't be read the source doesn't
-/// provide them, and nothing more is read; later failures skip that game.
-/// Slow (a timeline re-reads its series feed): run it after the records are
+/// timeline. `timelines` reads the given games of one series (one feed read
+/// per series). If the very first series can't be read the source doesn't
+/// provide timelines, and nothing more is read; later failures skip that
+/// series. Slow (about a minute for the corpus): run it after the records are
 /// shown.
 pub fn with_first_objectives<E>(
     mut games: Vec<ScoutGame>,
-    timeline: &dyn Fn(&GameRef) -> Result<Timeline, E>,
+    timelines: &SeriesTimelines<'_, E>,
 ) -> (Vec<ScoutGame>, bool) {
-    let mut first = true;
-    let mut any = false;
-    for g in games.iter_mut().filter(|g| g.record.game.valid) {
-        match timeline(&g.record.game) {
-            Ok(tl) => {
-                g.firsts = Some(first_objectives(&tl, &g.record));
-                any = true;
+    // Valid games grouped by series, in order (indices into `games`).
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (i, g) in games
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| g.record.game.valid)
+    {
+        match groups.last_mut() {
+            Some(last) if games[last[0]].record.game.series_id == g.record.game.series_id => {
+                last.push(i)
             }
-            Err(_) if first => break,
+            _ => groups.push(vec![i]),
+        }
+    }
+    let mut any = false;
+    for (n, group) in groups.iter().enumerate() {
+        let refs: Vec<GameRef> = group
+            .iter()
+            .map(|&i| games[i].record.game.clone())
+            .collect();
+        match timelines(&refs) {
+            Ok(tls) => {
+                for &i in group {
+                    let g = &mut games[i];
+                    if let Some(tl) = tls.iter().find(|tl| tl.game == g.record.game) {
+                        g.firsts = Some(first_objectives(tl, &g.record));
+                        any = true;
+                    }
+                }
+            }
+            Err(_) if n == 0 => break,
             Err(_) => {}
         }
-        first = false;
     }
     (games, any)
 }
@@ -190,7 +215,7 @@ pub fn with_first_objectives<E>(
 /// First-objective timings for games loaded from `data_dir`.
 pub fn grid_first_objectives(data_dir: &Path, games: Vec<ScoutGame>) -> (Vec<ScoutGame>, bool) {
     match GridSource::new(data_dir) {
-        Ok(source) => with_first_objectives(games, &|g| source.timeline(g)),
+        Ok(source) => with_first_objectives(games, &|refs| source.timelines(refs)),
         Err(_) => (games, false),
     }
 }
@@ -232,36 +257,50 @@ mod tests {
     fn first_objectives_are_added_from_timelines_and_skipped_without_them() {
         let mut bad = game(9, "LCS", "2026-01-12", "C9", "TL", Side::Blue);
         bad.record.game.valid = false;
+        // Two games of series s1 (read together), s2 unreadable, s3 fine.
+        let mut g1b = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
+        g1b.record.game.game_id = core_model::GameId("g1b".into());
+        g1b.record.game.game_number = 2;
         let games = vec![
             game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+            g1b,
             bad,
             game(2, "LCS", "2026-01-11", "C9", "TL", Side::Blue),
             game(3, "LCS", "2026-01-12", "C9", "TL", Side::Blue),
         ];
-        let tl = |g: &GameRef| -> Result<Timeline, String> {
-            if g.game_id.0 == "g2" {
-                return Err("unknown game".into());
+        let reads = std::cell::RefCell::new(Vec::new());
+        let tl = |refs: &[GameRef]| -> Result<Vec<Timeline>, String> {
+            reads.borrow_mut().push(refs.len());
+            if refs[0].series_id.0 == "s2" {
+                return Err("unreadable feed".into());
             }
-            Ok(Timeline {
-                game: g.clone(),
-                frames: vec![],
-                events: vec![core_model::GameEvent::Objective {
-                    t: 300,
-                    kind: core_model::Objective::Tower,
-                    side: Side::Red,
-                    player: None,
-                    at: None,
-                }],
-            })
+            // Out of order on purpose: matched by game, not position.
+            Ok(refs
+                .iter()
+                .rev()
+                .map(|g| Timeline {
+                    game: g.clone(),
+                    frames: vec![],
+                    events: vec![core_model::GameEvent::Objective {
+                        t: 300,
+                        kind: core_model::Objective::Tower,
+                        side: Side::Red,
+                        player: None,
+                        at: None,
+                    }],
+                })
+                .collect())
         };
         let (out, any) = with_first_objectives(games.clone(), &tl);
         assert!(any);
         let firsts: Vec<bool> = out.iter().map(|g| g.firsts.is_some()).collect();
-        assert_eq!(firsts, vec![true, false, false, true]);
+        assert_eq!(firsts, vec![true, true, false, false, true]);
+        // One read per series; the invalid game isn't asked for.
+        assert_eq!(*reads.borrow(), vec![2, 1, 1]);
 
         // The source can't read timelines at all: stop after the first try.
         let calls = std::cell::Cell::new(0);
-        let none = |_: &GameRef| -> Result<Timeline, String> {
+        let none = |_: &[GameRef]| -> Result<Vec<Timeline>, String> {
             calls.set(calls.get() + 1);
             Err("not implemented".into())
         };

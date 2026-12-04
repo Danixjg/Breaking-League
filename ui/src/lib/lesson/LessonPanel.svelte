@@ -2,7 +2,8 @@
 <script lang="ts">
   import type { LessonController, LessonView } from './controller'
   import { choiceLabel, HEADINGS, scoreLine } from './text'
-  import type { Lesson } from './types'
+  import type { Lesson } from '../bindings'
+  import { finite } from '../video/types'
 
   interface Props {
     lesson: Lesson
@@ -14,7 +15,9 @@
 
   const step = $derived(view.run ? lesson.steps[view.run.step] : undefined)
   const answer = $derived(view.run ? view.run.answers[view.run.step] : null)
-  const expected = $derived(step?.reveal.actual?.[0] ?? step?.reveal.predicted?.probs.toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? null)
+  /** What pros did here, most likely first. */
+  const probs = $derived(finite(step?.reveal.predicted?.probs ?? []).toSorted((a, b) => b[1] - a[1]))
+  const expected = $derived(step?.reveal.actual?.[0] ?? probs[0]?.[0] ?? null)
   const send = (kind: 'Next' | 'Back' | 'Replay' | 'Skip' | 'ToggleSlow' | 'Restart') => controller.send({ kind })
 </script>
 
@@ -57,7 +60,7 @@
         {#if step.reveal.predicted}
           <h4>{HEADINGS.pros}</h4>
           <ul class="probs">
-            {#each step.reveal.predicted.probs.toSorted((a, b) => b[1] - a[1]).slice(0, 3) as [a, p] (a)}
+            {#each probs.slice(0, 3) as [a, p] (a)}
               <li><span class="bar" style:width="{Math.round(p * 100)}%"></span>{choiceLabel(a)} {Math.round(p * 100)}%</li>
             {/each}
           </ul>

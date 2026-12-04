@@ -2,14 +2,18 @@
 # Run locally what CI runs (.github/workflows/ci.yml), so a PR can be verified without Actions.
 #   scripts/check.sh              # everything except the installer
 #   scripts/check.sh --installer  # also build the Windows installer (tauri build --bundles nsis)
+#   scripts/check.sh --e2e        # also run the end-to-end tests (smoke + video lesson); needs
+#                                 # tauri-driver and msedgedriver on PATH, ffmpeg for the lesson
 # Keep this list in step with ci.yml and scripts/check.ps1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 installer=false
+e2e=false
 for arg in "$@"; do
   case "$arg" in
     --installer) installer=true ;;
+    --e2e) e2e=true ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -34,6 +38,12 @@ step cargo clippy --workspace --all-targets --all-features -- -D warnings
 step cargo test --workspace
 step cargo test -p core-model --features specta
 
+if $e2e; then
+  # One debug build (dev screens on, frontend embedded), shared by both suites.
+  step ui/node_modules/.bin/tauri build --debug --no-bundle
+  E2E_SKIP_BUILD=1 step npm --prefix ui run test:smoke
+  E2E_SKIP_BUILD=1 step npm --prefix ui run test:e2e
+fi
 if $installer; then
   step ui/node_modules/.bin/tauri build --bundles nsis
 fi

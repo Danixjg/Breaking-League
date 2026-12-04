@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createNav, SCREENS, screenFromHash, visibleScreens } from './nav.svelte'
+import { createNav, isDevBuild, SCREENS, screenFromHash, visibleScreens } from './nav.svelte'
 
 describe('nav', () => {
   it('starts on the draft screen and lists every screen once', () => {
@@ -39,5 +39,11 @@ describe('dev-only screens', () => {
   it('lists the video lab tab only in development builds', () => {
     expect(visibleScreens(false)).toEqual(SCREENS)
     expect(visibleScreens(true).map((s) => s.id)).toEqual([...SCREENS.map((s) => s.id), 'video-lab'])
+  })
+  it('dev screens show in vite dev and in debug app builds (the end-to-end tests), not in release', () => {
+    expect(isDevBuild({ DEV: true })).toBe(true)
+    expect(isDevBuild({ DEV: false, TAURI_ENV_DEBUG: 'true' })).toBe(true)
+    expect(isDevBuild({ DEV: false, TAURI_ENV_DEBUG: 'false' })).toBe(false)
+    expect(isDevBuild({ DEV: false })).toBe(false)
   })
 })

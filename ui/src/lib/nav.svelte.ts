@@ -45,8 +45,15 @@ export function createNav(start: ScreenId = 'draft') {
 
 export type Nav = ReturnType<typeof createNav>
 
-/** True in `vite dev` (and `cargo tauri dev`), false in release builds. */
-export const DEV = import.meta.env.DEV
+/**
+ * True in `vite dev` (`cargo tauri dev`) and in debug app builds
+ * (`tauri build --debug`, used by the end-to-end tests); false in release builds.
+ */
+export function isDevBuild(env: { DEV: boolean; TAURI_ENV_DEBUG?: string }): boolean {
+  return env.DEV || env.TAURI_ENV_DEBUG === 'true'
+}
+
+export const DEV = isDevBuild(import.meta.env)
 
 /** The app-wide router. */
 export const nav = createNav(typeof location === 'undefined' ? 'draft' : screenFromHash(location.hash, DEV))

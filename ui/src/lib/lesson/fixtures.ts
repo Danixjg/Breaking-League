@@ -3,7 +3,7 @@
  * and Predict crates feed real ones through the App's `lesson_build`.
  */
 import type { Portrait } from '../video/types'
-import type { Lesson, Step } from './types'
+import type { GameEvent, Lesson, Objective, Step, Timeline } from '../bindings'
 
 const game = { series_id: 'synthetic', game_id: 'synthetic-1', game_number: 1, session: 1, valid: true }
 
@@ -78,9 +78,9 @@ function step(t: number, leadIn: number): Step {
 }
 
 /** A core-model `Timeline` with a few events, for the calibration candidates. */
-export function labTimeline() {
-  const kill = (t: number) => ({ Kill: { t, killer: 'r1', victim: 'b2', assists: [], at: null } })
-  const obj = (t: number, kind: unknown) => ({ Objective: { t, kind, side: 'Red', player: null, at: null } })
+export function labTimeline(): Timeline {
+  const kill = (t: number): GameEvent => ({ Kill: { t, killer: 'r1', victim: 'b2', assists: [], at: null } })
+  const obj = (t: number, kind: Objective): GameEvent => ({ Objective: { t, kind, side: 'Red', player: null, at: null } })
   return {
     game,
     frames: [],

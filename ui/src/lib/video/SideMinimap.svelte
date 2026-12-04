@@ -1,10 +1,10 @@
 <!--
   Our own minimap next to the video: Data Dragon map11.png, champion portraits
-  and the predicted (dashed) / actual (solid) arrows. Geometry comes from Rust
-  (`overlay_layout`); champion icons from the App's <Icon> via the `icon` snippet.
+  (the App's <Icon>) and the predicted (dashed) / actual (solid) arrows. Geometry
+  comes from Rust (`overlay_layout`).
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import Icon from '../Icon.svelte'
   import { videoApi } from './api'
   import { drawLayout, resizeCanvas } from './draw'
   import type { MapArrow, OverlayLayout, Portrait } from './types'
@@ -15,13 +15,11 @@
     size?: number
     /** `map11.png` through the asset protocol; a plain background without it. */
     mapUrl?: string | null
-    /** Renders one champion icon: (portrait, size in px). Initials without it. */
-    icon?: Snippet<[Portrait, number]>
     /** For tests and previews: compute the layout without Tauri. */
     layoutFn?: typeof videoApi.layout
   }
 
-  let { portraits = [], arrows = [], size = 320, mapUrl = null, icon, layoutFn = videoApi.layout }: Props = $props()
+  let { portraits = [], arrows = [], size = 320, mapUrl = null, layoutFn = videoApi.layout }: Props = $props()
 
   let canvasEl: HTMLCanvasElement
   let layout = $state<OverlayLayout | null>(null)
@@ -52,17 +50,13 @@
       return at ? [{ p, at, px: p.focus ? 34 : 26 }] : []
     }),
   )
-
-  function initials(champion: string): string {
-    return champion.replace(/[^A-Z]/g, '').slice(0, 2) || champion.slice(0, 2)
-  }
 </script>
 
 <div class="minimap" style:width="{size}px" style:height="{size}px" data-testid="side-minimap">
   {#if mapUrl}<img src={mapUrl} alt="" width={size} height={size} />{/if}
   {#each placed as { p, at, px } (p.player)}
     <div
-      class="portrait {p.side.toLowerCase()}"
+      class="portrait"
       class:focus={p.focus}
       class:dead={!p.alive}
       class:stale={p.stale}
@@ -71,7 +65,7 @@
       style:width="{px}px"
       style:height="{px}px"
     >
-      {#if icon}{@render icon(p, px)}{:else}<span class="initials" aria-label={p.champion}>{initials(p.champion)}</span>{/if}
+      <Icon kind="champion" name={p.champion} size={px} side={p.side} />
     </div>
   {/each}
   <canvas bind:this={canvasEl} style:width="{size}px" style:height="{size}px" aria-hidden="true"></canvas>
@@ -83,11 +77,8 @@
   img, canvas { position: absolute; inset: 0; }
   canvas { pointer-events: none; }
   .portrait { position: absolute; border-radius: 50%; display: grid; place-items: center; }
-  .portrait.blue { box-shadow: 0 0 0 2px #0ac8b9; }
-  .portrait.red { box-shadow: 0 0 0 2px #e84057; }
   .portrait.focus { box-shadow: 0 0 0 2px #f0e6d2, 0 0 0 4px #c8aa6e; z-index: 1; }
   .portrait.dead { filter: grayscale(1); opacity: 0.6; }
   .portrait.stale { opacity: 0.55; }
-  .initials { width: 100%; height: 100%; border-radius: 50%; background: #1e2328; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
   .error { position: absolute; bottom: 0; margin: 4px; font-size: 11px; color: #e84057; }
 </style>
