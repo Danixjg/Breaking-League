@@ -52,6 +52,7 @@ pub struct LiveDraft {
     pub players: Vec<LivePlayer>,
     pub turn: Option<LiveTurn>,
     /// Champion keys the champion base doesn't know (new champion before a refresh).
+    /// Their actions are kept, with [`unknown_champion`] as the id.
     pub unknown_champion_keys: Vec<u32>,
 }
 
@@ -137,6 +138,20 @@ fn side_of(team: i64, cell: i64) -> Side {
     }
 }
 
+/// Id prefix for a champion key the bundled data doesn't know (a patch newer
+/// than the app). The action keeps its place; the UI shows it as unknown.
+const UNKNOWN_PREFIX: &str = "unknown:";
+
+/// Placeholder id for an unknown champion key, e.g. `unknown:9999`.
+pub fn unknown_champion(key: u32) -> ChampionId {
+    ChampionId(format!("{UNKNOWN_PREFIX}{key}"))
+}
+
+/// True for a placeholder made by [`unknown_champion`].
+pub fn is_unknown_champion(c: &ChampionId) -> bool {
+    c.0.starts_with(UNKNOWN_PREFIX)
+}
+
 /// Map a session JSON to a [`LiveDraft`]. `resolve` turns a numeric champion key
 /// (Data Dragon `key`) into a canonical id, e.g. `|k| champions.by_key(k).map(|c| c.id.clone())`.
 pub fn map_session(
@@ -145,13 +160,17 @@ pub fn map_session(
 ) -> Result<LiveDraft, LcuError> {
     let raw: RawSession = serde_json::from_str(json)?;
     let mut unknown = Vec::new();
+    // `None` only for "no champion" (0: a skipped ban). A key the bundled data
+    // doesn't know keeps its action, with a placeholder id, so later actions
+    // stay in their slots.
     let mut champion = |key: i64| -> Option<ChampionId> {
         let key = u32::try_from(key).ok().filter(|&k| k != 0)?;
-        let found = resolve(key);
-        if found.is_none() && !unknown.contains(&key) {
-            unknown.push(key);
-        }
-        found
+        Some(resolve(key).unwrap_or_else(|| {
+            if !unknown.contains(&key) {
+                unknown.push(key);
+            }
+            unknown_champion(key)
+        }))
     };
 
     let our_side = raw

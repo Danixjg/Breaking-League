@@ -118,6 +118,9 @@ pub fn default_players() -> Vec<PlayerSlot> {
 }
 
 fn name_of(champions: &Champions, id: &ChampionId) -> String {
+    if lcu_client::is_unknown_champion(id) {
+        return "Unknown champion".into();
+    }
     champions
         .by_id(id)
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
@@ -420,6 +423,16 @@ mod tests {
             None,
             true,
         )
+    }
+
+    #[test]
+    fn unknown_live_champions_are_named_as_unknown() {
+        let c = champs();
+        assert_eq!(
+            name_of(&c, &lcu_client::unknown_champion(9999)),
+            "Unknown champion"
+        );
+        assert_eq!(name_of(&c, &id("Ahri")), "Ahri");
     }
 
     #[test]

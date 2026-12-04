@@ -3,7 +3,7 @@
 
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, DraftFormat, Role, Side};
-use lcu_client::{map_session, LiveDraft, LiveTurn, Phase};
+use lcu_client::{is_unknown_champion, map_session, unknown_champion, LiveDraft, LiveTurn, Phase};
 
 fn fixture(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -120,18 +120,27 @@ fn finalization_has_all_ten_picks_and_no_turn() {
 }
 
 #[test]
-fn unknown_champion_keys_are_reported_not_dropped_silently() {
+fn unknown_champion_keys_are_reported_and_keep_their_place() {
     let base = Champions::load_bundled().unwrap();
+    let resolve = |key| base.by_key(key).map(|c| c.id.clone());
+    let known = map_session(&fixture("finalization.json"), resolve).unwrap();
     let json = fixture("finalization.json").replace("\"championId\": 99,", "\"championId\": 9999,");
-    let d = map_session(&json, |key| base.by_key(key).map(|c| c.id.clone())).unwrap();
+    let d = map_session(&json, resolve).unwrap();
     assert_eq!(d.unknown_champion_keys, vec![9999]);
-    assert_eq!(
-        d.actions
-            .iter()
-            .filter(|a| a.kind == ActionKind::Pick)
-            .count(),
-        9
-    );
+    // Same actions in the same places; only the unknown one has a placeholder id.
+    assert_eq!(d.actions.len(), known.actions.len());
+    let changed: Vec<_> = d
+        .actions
+        .iter()
+        .zip(&known.actions)
+        .filter(|(a, b)| a != b)
+        .collect();
+    assert_eq!(changed.len(), 1);
+    let (a, b) = changed[0];
+    assert_eq!((a.seq, a.side, a.kind), (b.seq, b.side, b.kind));
+    assert_eq!(a.champion, unknown_champion(9999));
+    assert!(is_unknown_champion(&a.champion));
+    assert!(!is_unknown_champion(&b.champion));
 }
 
 #[test]

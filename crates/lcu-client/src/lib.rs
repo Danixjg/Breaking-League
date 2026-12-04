@@ -16,7 +16,9 @@ pub use client::LcuClient;
 pub use lockfile::{
     find_credentials, lockfile_candidates, parse_command_line, parse_lockfile, Credentials,
 };
-pub use session::{map_session, LiveDraft, LivePlayer, LiveTurn, Phase};
+pub use session::{
+    is_unknown_champion, map_session, unknown_champion, LiveDraft, LivePlayer, LiveTurn, Phase,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LcuError {
