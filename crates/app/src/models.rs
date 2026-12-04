@@ -146,7 +146,7 @@ mod tests {
             assert_eq!(s.problem, "not built yet");
             assert!(s.build.starts_with("cargo run"), "{s:?}");
         }
-        assert!(m.status[0].path.ends_with("draft.json"));
+        assert!(m.status[0].path.ends_with("draft.bin"));
         // The untrained draft model still suggests (every champion, no stats).
         let s = DraftState::new(DraftFormat::Tournament, Side::Blue);
         assert_eq!(m.draft.suggest_bans(&s, 5).len(), 5);
@@ -175,7 +175,7 @@ mod tests {
         let cache = temp_dir("models-corrupt");
         let path = cache.join(DRAFT_MODEL_FILE);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, b"{not json").unwrap();
+        std::fs::write(&path, b"not a model").unwrap();
         let m = load_models(&cache, &c);
         assert!(!m.draft_trained);
         assert!(!m.status[0].problem.is_empty());
