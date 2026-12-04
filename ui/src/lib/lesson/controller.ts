@@ -3,7 +3,11 @@
  * carries out the cue it returns on a clock (the synced video, or a plain game
  * clock when there's no recording).
  */
-import type { Cue, Lesson, LessonRun, MacroAction, Phase, RunEvent, Score } from './types'
+import type { Cue as RawCue, Lesson, LessonRun, MacroAction, Phase, RunEvent, Score } from '../bindings'
+import type { Finite } from '../video/types'
+
+/** What the UI does next; `speed` is a finite playback rate. */
+export type Cue = Finite<RawCue>
 
 export interface LessonBackend {
   newRun(lesson: Lesson): Promise<LessonRun>

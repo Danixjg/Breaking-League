@@ -19,13 +19,12 @@
   import { nav } from '../lib/nav.svelte'
   import { filterTree, scrubRange, severityClass } from '../lib/review'
   import { statusText } from '../lib/scout'
-  import type { Lesson as LessonShape } from '../lib/lesson/types'
   import VideoLesson from '../lib/lesson/VideoLesson.svelte'
   import { videoApi } from '../lib/video/api'
   import Calibration from '../lib/video/Calibration.svelte'
   import type { Player } from '../lib/video/player'
   import SideMinimap from '../lib/video/SideMinimap.svelte'
-  import type { MapArrow, Point, Portrait, Size, SyncState, VideoInfo } from '../lib/video/types'
+  import type { Point, Size, SyncState, VideoInfo } from '../lib/video/types'
   import VideoPlayer from '../lib/video/VideoPlayer.svelte'
 
   let index = $state<ReviewIndex | null>(null)
@@ -149,17 +148,11 @@
     }
   }
 
-  // The lesson types in lib/lesson are hand-written (same JSON as bindings.ts but
-  // GameEvent is typed looser); cast until the Video lane moves to bindings.ts.
-  const lessonShape = $derived(lesson as unknown as LessonShape | null)
-  const arrows = $derived((frame?.arrows ?? []) as MapArrow[])
-  const portraits = $derived((frame?.portraits ?? []) as Portrait[])
+  const arrows = $derived(frame?.arrows ?? [])
+  const portraits = $derived(frame?.portraits ?? [])
   const nameOf = (id: string) => review?.players.find((p) => p.player === id)?.name ?? id
 </script>
 
-{#snippet portraitIcon(p: Portrait, px: number)}
-  <Icon kind="champion" name={p.champion} size={px} side={p.side} />
-{/snippet}
 
 {#snippet calibration()}
   {#if info && game}
@@ -249,17 +242,16 @@
         {/each}
       </div>
 
-      {#if lesson && lessonShape}
+      {#if lesson}
         <div class="lesson-bar">
           <span>Lesson for {nameOf(lesson.focus)} · {lesson.steps.length} steps</span>
           <button onclick={() => (lesson = null)}>Back to review</button>
         </div>
         <VideoLesson
-          lesson={lessonShape}
+          {lesson}
           {info}
           {sync}
           {mapUrl}
-          icon={portraitIcon}
           drawingMinimap={drawing}
           onplayer={(p) => (player = p)}
           onminimapdrawn={minimapDrawn}
@@ -281,7 +273,7 @@
             </div>
           {/if}
           <div class="map">
-            <SideMinimap {portraits} {arrows} {mapUrl} size={info ? 320 : 440} icon={portraitIcon} />
+            <SideMinimap {portraits} {arrows} {mapUrl} size={info ? 320 : 440} />
             {#if range}
               <label class="scrub">
                 <span>{frame?.clock ?? ''}</span>

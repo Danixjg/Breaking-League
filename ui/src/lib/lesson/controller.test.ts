@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { LessonController, LessonHost, type LessonBackend, type LessonClock } from './controller'
 import { clipLesson } from './fixtures'
 import { choiceLabel } from './text'
-import type { Cue, Lesson, LessonRun, RunEvent, Score } from './types'
+import type { Lesson, LessonRun, RunEvent, Score } from '../bindings'
+import type { Cue } from './controller'
 
 /**
  * Minimal stand-in for the Rust state machine (crates/lesson/src/run.rs is the
