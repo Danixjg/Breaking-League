@@ -1,11 +1,11 @@
 name: CI
 
-# Branch pushes are covered by their pull request; running both doubled every job.
-# Without Actions, scripts/check.ps1 (or .sh) runs the same steps locally.
+# GitHub Actions is off for this repo: checks run locally with scripts/check.ps1 (or .sh),
+# which is the definition of green (AGENTS.md). This workflow stays as a reference and
+# runs only when started by hand. To turn hosted CI back on, restore:
+#   push: { branches: [main] }
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 # A new push to a PR cancels its older, superseded run.

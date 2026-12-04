@@ -1,4 +1,4 @@
-# Run locally what CI runs (.github/workflows/ci.yml), so a PR can be verified without Actions.
+# The definition of "green" (AGENTS.md): run before merging. .github/workflows/ci.yml mirrors it (manual runs only).
 #   scripts/check.ps1              # everything except the installer
 #   scripts/check.ps1 -Installer   # also build the Windows installer (tauri build --bundles nsis)
 #   scripts/check.ps1 -E2E         # also run the end-to-end tests (smoke + video lesson); needs
@@ -50,4 +50,4 @@ if ($E2E) {
 if ($Installer) {
     Invoke-Step 'ui/node_modules/.bin/tauri.cmd' @('build', '--bundles', 'nsis')
 }
-Write-Host "`nAll CI checks passed locally."
+Write-Host "`nGreen: all checks passed."
