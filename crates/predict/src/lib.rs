@@ -10,14 +10,15 @@
 //! - [`forest`]: deterministic random forest with class probabilities.
 //! - [`predictor`]: model file, training, evaluation, [`Predictor`].
 
+pub mod cli;
 pub mod dataset;
 pub mod features;
 pub mod forest;
 pub mod labels;
 pub mod metrics;
 pub mod predictor;
-#[cfg(test)]
-pub(crate) mod synth;
+#[doc(hidden)]
+pub mod synth;
 pub mod view;
 pub mod zones;
 
