@@ -241,7 +241,7 @@ mod tests {
 
     fn view_of(l: &LiveDraft) -> DraftView {
         let c = Champions::load_bundled().unwrap();
-        live_view(l, &DraftModel::stub(&c), &c, None, true)
+        live_view(l, &DraftModel::train(&[], &c), &c, None, true)
     }
 
     #[test]

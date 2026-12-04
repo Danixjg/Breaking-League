@@ -3,7 +3,7 @@
 
 use crate::draft_view::{draft_view, DraftSource, DraftView};
 use crate::vm::{DraftFormat, Role, Side};
-use crate::{ddragon, engines, icons, AppInfo, AppState};
+use crate::{ddragon, icons, AppInfo, AppState};
 use core_model::ChampionId;
 use tauri::State;
 
@@ -64,15 +64,15 @@ pub fn library(state: State<'_, AppState>) -> Result<crate::library::Library, St
 
 fn sandbox_view(state: &AppState, role: Option<Role>) -> Result<DraftView, String> {
     let champions = state.champions()?;
-    let model = state.draft_model()?;
+    let models = state.models()?;
     state.with_sandbox(|s| {
         draft_view(
             &s.state,
-            &model,
+            &models.draft,
             &champions,
             DraftSource::Sandbox,
             role,
-            engines::DRAFT_IS_STUB,
+            !models.draft_trained,
         )
     })
 }
@@ -150,12 +150,20 @@ pub fn draft_live(
         return Ok(None);
     };
     let champions = state.champions()?;
-    let model = state.draft_model()?;
+    let models = state.models()?;
     Ok(Some(crate::live::live_view(
         &live,
-        &model,
+        &models.draft,
         &champions,
         role,
-        engines::DRAFT_IS_STUB,
+        !models.draft_trained,
     )))
+}
+
+/// Each trained model, whether it loaded and how to build it, plus the startup
+/// banner line when any is missing.
+#[tauri::command]
+#[specta::specta]
+pub fn models_status(state: State<'_, AppState>) -> Result<crate::models::ModelsReport, String> {
+    Ok(crate::models::report(&state.models()?.status))
 }

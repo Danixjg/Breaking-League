@@ -59,8 +59,11 @@ version = "0.1.0"
 dependencies = [
  "champions",
  "core-model",
+ "draft-engine",
+ "itemization",
  "lcu-client",
  "lesson",
+ "predict",
  "serde",
  "serde_json",
  "specta",

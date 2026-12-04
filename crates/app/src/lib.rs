@@ -12,6 +12,7 @@ pub mod engines;
 pub mod icons;
 pub mod library;
 pub mod live;
+pub mod models;
 pub mod paths;
 pub mod sandbox;
 mod state;
@@ -81,6 +82,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             lesson::commands::lesson_new_run,
             lesson::commands::lesson_apply,
             lesson::commands::lesson_score,
+            commands::models_status,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,
