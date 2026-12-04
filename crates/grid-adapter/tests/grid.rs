@@ -310,3 +310,110 @@ fn full_corpus_timelines_hold_their_invariants() {
     assert_eq!(games, 1741);
     assert!(elapsed < Duration::from_secs(120), "took {elapsed:?}");
 }
+
+/// Pros almost never change role, so a player-game whose inferred role differs
+/// from that player's most frequent one is (nearly always) an inference error.
+#[test]
+#[ignore = "needs GRID data; run with --release"]
+fn inferred_roles_are_consistent_per_player() {
+    use core_model::Role;
+    use std::collections::HashMap;
+    const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
+    let src = source();
+    let mut by_player: HashMap<String, Vec<(Role, f32, String)>> = HashMap::new();
+    for e in &src.index().entries {
+        let s = src.series(&e.series_id).unwrap();
+        for session in &s.sessions {
+            for g in &session.games {
+                for side in [Side::Blue, Side::Red] {
+                    let team: Vec<_> = g.participants.iter().filter(|p| p.side == side).collect();
+                    if team.len() != 5 {
+                        continue;
+                    }
+                    let mut roles: Vec<Role> = team.iter().map(|p| p.role.unwrap()).collect();
+                    roles.sort_by_key(|r| ROLES.iter().position(|x| x == r));
+                    assert_eq!(roles, ROLES, "{} {side:?}", g.game.game_id);
+                    let conf = session
+                        .role_confidence
+                        .iter()
+                        .find(|c| c.game == g.game.game_id && c.side == side)
+                        .unwrap()
+                        .confidence;
+                    for p in team {
+                        by_player.entry(p.player.0.clone()).or_default().push((
+                            p.role.unwrap(),
+                            conf,
+                            format!("{} {} {}", g.game.game_id, p.name, p.champion.0),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let mut confusion: HashMap<(Role, Role), usize> = HashMap::new();
+    let (mut total, mut off, mut off_low_conf) = (0usize, 0usize, 0usize);
+    let mut examples = Vec::new();
+    for games in by_player.values() {
+        let main = ROLES
+            .iter()
+            .max_by_key(|r| games.iter().filter(|g| g.0 == **r).count())
+            .copied()
+            .unwrap();
+        for (role, conf, what) in games {
+            total += 1;
+            if *role != main {
+                off += 1;
+                if *conf < 0.3 {
+                    off_low_conf += 1;
+                }
+                *confusion.entry((main, *role)).or_default() += 1;
+                if examples.len() < 15 {
+                    examples.push(format!("{what}: main {main:?}, got {role:?} ({conf:.2})"));
+                }
+            }
+        }
+    }
+    let mut c: Vec<_> = confusion.into_iter().collect();
+    c.sort_by_key(|x| std::cmp::Reverse(x.1));
+    eprintln!(
+        "player-games {total}, off main role {off} ({:.2} %), of which confidence < 0.3: {off_low_conf}\n\
+         confusions (main -> inferred): {c:?}\n{}",
+        100.0 * off as f64 / total as f64,
+        examples.join("\n")
+    );
+    assert!(off as f64 / total as f64 <= 0.01, "{off} of {total}");
+}
+
+/// `.cache/fixtures/roles.json`: roles of the fixture players, labelled by hand
+/// (by in-game name; GRID-derived, so local only).
+#[test]
+#[ignore = "needs GRID data and the local hand labels"]
+fn fixture_roles_match_hand_labels() {
+    let src = source();
+    let labels: Value = serde_json::from_str(
+        &std::fs::read_to_string(root().join(".cache/fixtures/roles.json"))
+            .expect("write .cache/fixtures/roles.json"),
+    )
+    .unwrap();
+    let mut checked = 0;
+    for sid in ["2754536", "2885343", "2980509"] {
+        let s = src.series(&SeriesId(sid.into())).unwrap();
+        for g in s.games() {
+            for p in &g.participants {
+                let want = labels[&p.name]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("label {}", p.name));
+                assert_eq!(
+                    format!("{:?}", p.role.unwrap()),
+                    want,
+                    "{sid} {} {} ({})",
+                    g.game.game_id,
+                    p.name,
+                    p.champion
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 60, "six games with champions");
+}

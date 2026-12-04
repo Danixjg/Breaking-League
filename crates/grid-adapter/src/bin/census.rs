@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     census.incomplete_drafts_finished.sort();
     census.meta_mismatches.sort();
     census.errors.sort();
+    census.finish();
     census.elapsed_s = start.elapsed().as_secs_f64();
 
     let out = PathBuf::from(".cache").join("census.json");

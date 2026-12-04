@@ -2,11 +2,13 @@
 //!
 //! Drafts come from `team-picked-character` / `team-banned-character` in event
 //! order. Teams, sides, participants, winner and final items come from the last
-//! full `seriesState` of the session. Games rolled back with
+//! full `seriesState` of the session. Roles are inferred per team
+//! ([`crate::roles`]). Games rolled back with
 //! `series-!started-game`, or missing from that final state, are dropped.
 
 use crate::envelope::{Event, FeedReader};
 use crate::error::GridError;
+use crate::roles::{apart, assign, RoleEvidence, LANING_WINDOW};
 use champions::Champions;
 use core_model::{
     ActionKind, ChampionId, Draft, DraftAction, DraftFormat, GameId, GameRecord, GameRef, ItemId,
@@ -36,6 +38,16 @@ pub struct SessionData {
     /// GRID's `valid` at the end of the session.
     pub valid: bool,
     pub games: Vec<GameRecord>,
+    /// How sure the role inference is, per game and team ([`crate::roles`]).
+    pub role_confidence: Vec<RoleConfidence>,
+}
+
+/// Confidence of one team's inferred roles in one game (0..1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoleConfidence {
+    pub game: GameId,
+    pub side: Side,
+    pub confidence: f32,
 }
 
 impl SeriesData {
@@ -66,7 +78,47 @@ struct LightClock {
     current_seconds: Option<f64>,
 }
 
-#[derive(Deserialize)]
+/// The parts of a partial state role inference reads.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RoleState {
+    games: Option<Vec<RoleGame>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RoleGame {
+    id: Option<String>,
+    teams: Option<Vec<RoleTeam>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RoleTeam {
+    players: Option<Vec<RolePlayer>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RolePlayer {
+    id: Option<String>,
+    position: Option<RolePos>,
+    inventory: Option<RoleInventory>,
+}
+
+#[derive(Deserialize, Default)]
+struct RolePos {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RoleInventory {
+    items: Option<Vec<NamedState>>,
+}
+
+#[derive(Deserialize, Default)]
 struct NamedState {
     name: Option<String>,
 }
@@ -83,6 +135,9 @@ struct GameAcc {
     clock: u32,
     won_t: Option<u32>,
     won_team: Option<String>,
+    roles: HashMap<String, RoleEvidence>,
+    /// Player positions per event in the laning window.
+    laning: Vec<HashMap<String, (f64, f64)>>,
 }
 
 #[derive(Default)]
@@ -116,6 +171,40 @@ impl SessionAcc {
                     acc.clock = s.max(0.0) as u32;
                 }
                 current = Some(id);
+            }
+        }
+        if let (Some(gid), Some(raw)) = (&current, &e.series_state) {
+            let clock = self.games.get(gid).map_or(0, |g| g.clock);
+            let laning = LANING_WINDOW.contains(&clock);
+            if laning || e.kind.ends_with("-item") {
+                let rs: RoleState = serde_json::from_str(raw.get()).map_err(GridError::State)?;
+                let acc = self.game(gid);
+                let mut snapshot = HashMap::new();
+                let game = rs
+                    .games
+                    .into_iter()
+                    .flatten()
+                    .rfind(|g| g.id.as_ref() == Some(gid));
+                for team in game.and_then(|g| g.teams).into_iter().flatten() {
+                    for p in team.players.into_iter().flatten() {
+                        let Some(pid) = p.id else { continue };
+                        if let (true, Some(pos)) = (laning, &p.position) {
+                            snapshot.insert(pid.clone(), (pos.x, pos.y));
+                        }
+                        let ev = acc.roles.entry(pid).or_default();
+                        if let (true, Some(pos)) = (laning, p.position) {
+                            ev.add_position(pos.x, pos.y);
+                        }
+                        for item in p.inventory.and_then(|i| i.items).into_iter().flatten() {
+                            if let Some(name) = item.name {
+                                ev.add_item(&name);
+                            }
+                        }
+                    }
+                }
+                if !snapshot.is_empty() {
+                    acc.laning.push(snapshot);
+                }
             }
         }
         match e.kind.as_str() {
@@ -210,6 +299,7 @@ impl Builder<'_> {
             })
             .unwrap_or_default();
         let mut games = Vec::new();
+        let mut role_confidence = Vec::new();
         for gid in &acc.order {
             if acc.rolled_back.contains(gid) {
                 continue;
@@ -218,7 +308,16 @@ impl Builder<'_> {
                 continue;
             };
             let number = u8::try_from(games.len() + 1).unwrap_or(u8::MAX);
-            if let Some(record) = self.game(session, valid, number, gid, fg, ga) {
+            if let Some(mut record) = self.game(session, valid, number, gid, fg, ga) {
+                for side in [Side::Blue, Side::Red] {
+                    if let Some(confidence) = infer_roles(&mut record, side, fg, ga) {
+                        role_confidence.push(RoleConfidence {
+                            game: record.game.game_id.clone(),
+                            side,
+                            confidence,
+                        });
+                    }
+                }
                 games.push(record);
             }
         }
@@ -226,6 +325,7 @@ impl Builder<'_> {
             session,
             valid,
             games,
+            role_confidence,
         }
     }
 
@@ -329,6 +429,72 @@ impl Builder<'_> {
             duration_s,
         })
     }
+}
+
+/// `unitKills` count of `unit` for a final-state player.
+fn unit_kills(p: &Value, unit: &str) -> f64 {
+    p["unitKills"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|u| u["unitName"].as_str() == Some(unit))
+        .filter_map(|u| u["count"].as_f64())
+        .sum()
+}
+
+/// Fills `role` for `side`'s participants; returns the confidence, or `None`
+/// when the team doesn't have exactly five participants.
+fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) -> Option<f32> {
+    let team = fg["teams"]
+        .as_array()?
+        .iter()
+        .find(|t| side(&t["side"]) == Some(want))?;
+    let finals: HashMap<&str, &Value> = team["players"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| Some((p["id"].as_str()?, p)))
+        .collect();
+    let total = |unit: &str| -> f64 { finals.values().map(|p| unit_kills(p, unit)).sum() };
+    let (neutral, minion) = (total("neutralMinion"), total("minion"));
+    let share = |v: f64, t: f64| if t > 0.0 { v / t } else { 0.0 };
+    let idx: Vec<usize> = (0..record.participants.len())
+        .filter(|&i| record.participants[i].side == want)
+        .collect();
+    let evidence: Vec<RoleEvidence> = idx
+        .iter()
+        .map(|&i| {
+            let id = record.participants[i].player.0.as_str();
+            let mut ev = ga.roles.get(id).cloned().unwrap_or_default();
+            if let Some(p) = finals.get(id) {
+                for item in p["inventory"]["items"].as_array().into_iter().flatten() {
+                    if let Some(name) = item["name"].as_str() {
+                        ev.add_item(name);
+                    }
+                }
+                ev.neutral_share = share(unit_kills(p, "neutralMinion"), neutral);
+                ev.minion_share = share(unit_kills(p, "minion"), minion);
+            }
+            ev
+        })
+        .collect();
+    let ids: Vec<&str> = idx
+        .iter()
+        .map(|&i| record.participants[i].player.0.as_str())
+        .collect();
+    let snapshots: Vec<[Option<(f64, f64)>; 5]> = if ids.len() == 5 {
+        ga.laning
+            .iter()
+            .map(|snap| std::array::from_fn(|k| snap.get(ids[k]).copied()))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let a = assign(&evidence, &apart(&snapshots))?;
+    for (&i, role) in idx.iter().zip(a.roles) {
+        record.participants[i].role = Some(role);
+    }
+    Some(a.confidence)
 }
 
 /// Reads one series feed into games, per feed session.
