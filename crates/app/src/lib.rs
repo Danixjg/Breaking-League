@@ -10,12 +10,14 @@ mod commands;
 pub mod ddragon;
 pub mod draft_view;
 pub mod engines;
+pub mod games;
 pub mod icons;
 pub mod library;
 pub mod live;
 pub mod models;
 pub mod paths;
 pub mod sandbox;
+pub mod scout;
 pub mod settings;
 mod state;
 #[cfg(test)]
@@ -89,10 +91,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::settings_view,
             commands::settings_save,
             commands::assets_download,
+            commands::scout_index,
+            commands::scout_team,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,
-            state::LiveDraftChanged
+            state::LiveDraftChanged,
+            games::GamesReady
         ])
 }
 

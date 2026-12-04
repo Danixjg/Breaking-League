@@ -237,8 +237,12 @@ pub fn settings_save(
     state: State<'_, AppState>,
     settings: crate::settings::Settings,
 ) -> Result<crate::settings::SettingsView, String> {
+    let before = state.paths()?.data_dir;
     let resolved = state.apply_settings(settings)?;
     crate::state::allow_assets(&app, &resolved.cache_dir)?;
+    if resolved.data_dir != before {
+        crate::state::load_games_in_background(app.clone());
+    }
     settings_view_of(&state)
 }
 
@@ -249,4 +253,34 @@ pub fn settings_save(
 pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     crate::state::download_missing_assets(app, state.champions()?, state.cache_dir()?);
     Ok(())
+}
+
+/// The Scout screen's pickers: load status, teams (most games first), events.
+#[tauri::command]
+#[specta::specta]
+pub fn scout_index(state: State<'_, AppState>) -> crate::scout::ScoutIndex {
+    let games = state.games().games();
+    crate::scout::ScoutIndex {
+        status: state.games().status(),
+        teams: crate::scout::teams(&games),
+        events: crate::scout::events(&games),
+    }
+}
+
+/// One team's picks, bans and first objectives over the filtered games
+/// (`None` when the team has no games).
+#[tauri::command]
+#[specta::specta]
+pub fn scout_team(
+    state: State<'_, AppState>,
+    team: String,
+    filter: crate::scout::ScoutFilter,
+) -> Result<Option<crate::scout::ScoutView>, String> {
+    let champions = state.champions()?;
+    Ok(crate::scout::scout_view(
+        &state.games().games(),
+        &team,
+        &filter,
+        &champions,
+    ))
 }

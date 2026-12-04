@@ -1,5 +1,6 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
+use crate::games::{load_games, GameStore, GamesReady};
 use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
 use crate::sandbox::Sandbox;
@@ -37,6 +38,7 @@ pub struct AppState {
     inputs: paths::PathInputs,
     settings_file: PathBuf,
     live: Mutex<(LcuStatus, Option<LiveDraft>)>,
+    games: GameStore,
 }
 
 impl AppState {
@@ -52,6 +54,7 @@ impl AppState {
             inputs,
             settings_file,
             live: Mutex::new((LcuStatus::not_running(), None)),
+            games: GameStore::default(),
         }
     }
 
@@ -80,6 +83,11 @@ impl AppState {
             .read()
             .map(|m| Arc::clone(&m))
             .map_err(|_| "models lock poisoned".to_string())
+    }
+
+    /// The pro games (loaded in the background; see [`load_games_in_background`]).
+    pub fn games(&self) -> &GameStore {
+        &self.games
     }
 
     pub fn settings(&self) -> Settings {
@@ -235,6 +243,27 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     allow_assets(&handle, &cache_dir)?;
     download_missing_assets(handle.clone(), champions, cache_dir);
+    load_games_in_background(handle.clone());
     poll_league_client(handle);
     Ok(())
+}
+
+/// (Re)load the pro games from the current data path on a background thread;
+/// `GamesReady` fires when done.
+pub fn load_games_in_background(app: tauri::AppHandle) {
+    let state = app.state::<AppState>();
+    let data_dir = state.paths().ok().and_then(|p| p.data_dir);
+    let generation = state.games().begin(data_dir.is_some());
+    let Some(dir) = data_dir else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let result = load_games(&dir);
+        let state = app.state::<AppState>();
+        if let Some(status) = state.games().finish(generation, result) {
+            if let Err(e) = (GamesReady { status }).emit(&app) {
+                eprintln!("could not notify the UI: {e}");
+            }
+        }
+    });
 }
