@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "tauri": "tauri",
-    "test:e2e": "node e2e/video/run.mjs"
+    "test:e2e": "node e2e/video/run.mjs",
+    "test:smoke": "node e2e/smoke/run.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
