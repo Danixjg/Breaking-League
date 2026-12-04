@@ -3,6 +3,7 @@
   import { describe, RIOT_NOTICE } from './lib/appInfo'
   import { DEV, nav, screenFromHash, visibleScreens } from './lib/nav.svelte'
   import VideoLab from './lib/video/VideoLab.svelte'
+  import Builds from './screens/Builds.svelte'
   import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
@@ -52,6 +53,8 @@
   <main>
     {#if nav.current.screen === 'draft'}
       <Draft />
+    {:else if nav.current.screen === 'builds'}
+      {#key nav.current.params.champion}<Builds />{/key}
     {:else if nav.current.screen === 'library'}
       <Library />
     {:else if DEV && nav.current.screen === 'video-lab'}
