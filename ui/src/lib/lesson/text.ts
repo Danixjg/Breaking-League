@@ -3,7 +3,7 @@
  * (crates/lesson/src/text.rs). Wording rule: "what pros did here", never "the
  * right answer".
  */
-import type { MacroAction } from './types'
+import type { MacroAction } from '../bindings'
 
 const CHOICES: Record<MacroAction, string> = {
   Farm: 'Keep farming',

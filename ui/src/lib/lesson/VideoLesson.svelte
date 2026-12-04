@@ -11,17 +11,16 @@
   import type { Player } from '../video/player'
   import SideMinimap from '../video/SideMinimap.svelte'
   import VideoPlayer from '../video/VideoPlayer.svelte'
-  import type { MapArrow, OverlayLayout, Point, Portrait, Size, SyncState, VideoInfo } from '../video/types'
+  import type { MapArrow, OverlayLayout, Point, Size, SyncState, VideoInfo } from '../video/types'
   import { LessonHost, type ClockKey, type LessonBackend, type LessonController, type LessonView } from './controller'
   import LessonPanel from './LessonPanel.svelte'
-  import type { Lesson } from './types'
+  import type { Lesson } from '../bindings'
 
   interface Props {
     lesson: Lesson
     info?: VideoInfo | null
     sync?: SyncState | null
     mapUrl?: string | null
-    icon?: Snippet<[Portrait, number]>
     backend?: LessonBackend
     drawingMinimap?: boolean
     onplayer?: (p: Player | null) => void
@@ -35,7 +34,6 @@
     info = null,
     sync = null,
     mapUrl = null,
-    icon,
     backend = tauriLessonBackend,
     drawingMinimap = false,
     onplayer,
@@ -145,7 +143,7 @@
     {/if}
     {#if children}{@render children()}{/if}
   </div>
-  <SideMinimap {portraits} {arrows} {mapUrl} {icon} />
+  <SideMinimap {portraits} {arrows} {mapUrl} />
 </div>
 
 <style>
