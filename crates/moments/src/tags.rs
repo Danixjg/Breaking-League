@@ -7,6 +7,7 @@ use crate::triggers::{
     is_major, is_pit, major_objectives, objective_name, Fight, Kill, ObjectiveTaken,
 };
 use core_model::{PlayerId, Side, Tag, Vec2};
+use serde::{Deserialize, Serialize};
 
 pub const DIED_BEFORE_OBJECTIVE: &str = "DIED_BEFORE_OBJECTIVE";
 pub const OUTNUMBERED_FIGHT: &str = "OUTNUMBERED_FIGHT";
@@ -26,6 +27,94 @@ pub const ALL: [&str; 7] = [
     ISOLATED_DEATH,
     LATE_ROTATION,
 ];
+
+/// How the Review screen should present a tag.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    /// Something went wrong for the tagged side.
+    Mistake,
+    /// Worth a look, not a mistake (e.g. a trade of objectives).
+    Neutral,
+}
+
+/// Display metadata for one tag code. Keys are stable: the UI keys colours on
+/// `severity` and text on `label`/`about`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TagInfo {
+    /// The `Tag::code` this describes.
+    pub code: String,
+    /// Short title, e.g. "Isolated death".
+    pub label: String,
+    pub severity: Severity,
+    /// One sentence on what the rule checks.
+    pub about: String,
+}
+
+const CATALOG: [(&str, &str, Severity, &str); 7] = [
+    (
+        DIED_BEFORE_OBJECTIVE,
+        "Died before objective",
+        Severity::Mistake,
+        "A player died in the minute before their team lost an objective and was still dead when it was taken.",
+    ),
+    (
+        OUTNUMBERED_FIGHT,
+        "Outnumbered fight",
+        Severity::Mistake,
+        "The losing side had at least two fewer players near the fight when it started.",
+    ),
+    (
+        NO_SETUP_OBJECTIVE,
+        "No setup on objective",
+        Severity::Mistake,
+        "The team that lost the objective had nobody near the pit in the 30 s before.",
+    ),
+    (
+        CROSS_MAP_TRADE,
+        "Cross-map trade",
+        Severity::Neutral,
+        "Each team took a different objective within 30 s; the detail gives the gold value of both.",
+    ),
+    (
+        THROW_AFTER_LEAD,
+        "Throw after lead",
+        Severity::Mistake,
+        "A team ahead by 2,000 gold or more lost a fight that cost at least 1,500 gold of that lead.",
+    ),
+    (
+        ISOLATED_DEATH,
+        "Isolated death",
+        Severity::Mistake,
+        "A player died alone, more than 4,000 units from every living teammate.",
+    ),
+    (
+        LATE_ROTATION,
+        "Late rotation",
+        Severity::Mistake,
+        "A player of the losing side reached the fight only after its first kill.",
+    ),
+];
+
+/// Display metadata for every tag, in the order of [`ALL`].
+pub fn catalog() -> Vec<TagInfo> {
+    CATALOG
+        .iter()
+        .map(|(code, label, severity, about)| TagInfo {
+            code: (*code).to_string(),
+            label: (*label).to_string(),
+            severity: *severity,
+            about: (*about).to_string(),
+        })
+        .collect()
+}
+
+/// Display metadata for one tag code; `None` for an unknown code.
+pub fn info(code: &str) -> Option<TagInfo> {
+    catalog().into_iter().find(|i| i.code == code)
+}
 
 fn tag(code: &str, side: Side, players: Vec<PlayerId>, detail: String) -> Tag {
     Tag {

@@ -10,6 +10,8 @@ publish.workspace = true
 core-model.workspace = true
 serde.workspace = true
 thiserror = { workspace = true, optional = true }
+# Same pin as core-model and the app crate's tauri-specta stack.
+specta = { version = "=2.0.0-rc.28", features = ["derive"], optional = true }
 
 [lints]
 workspace = true
@@ -21,3 +23,5 @@ serde_json.workspace = true
 # One cached LLM summary per game (specs/04-review.md, optional). Off by default:
 # nothing else in the crate depends on it.
 llm-summary = ["dep:thiserror"]
+# `specta::Type` on `TagInfo`/`Severity`, for tauri-specta bindings in the app.
+specta = ["dep:specta", "core-model/specta"]
