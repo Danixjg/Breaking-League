@@ -1,8 +1,10 @@
 # Run locally what CI runs (.github/workflows/ci.yml), so a PR can be verified without Actions.
 #   scripts/check.ps1              # everything except the installer
 #   scripts/check.ps1 -Installer   # also build the Windows installer (tauri build --bundles nsis)
+#   scripts/check.ps1 -E2E         # also run the end-to-end tests (smoke + video lesson); needs
+#                                  # tauri-driver and msedgedriver on PATH, ffmpeg for the lesson
 # Keep this list in step with ci.yml and scripts/check.sh.
-param([switch]$Installer)
+param([switch]$Installer, [switch]$E2E)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
@@ -32,6 +34,19 @@ Invoke-Step cargo @('clippy', '--workspace', '--all-targets', '--all-features', 
 Invoke-Step cargo @('test', '--workspace')
 Invoke-Step cargo @('test', '-p', 'core-model', '--features', 'specta')
 
+if ($E2E) {
+    # One debug build (dev screens on, frontend embedded), shared by both suites.
+    Push-Location ui
+    try {
+        Invoke-Step 'node_modules/.bin/tauri.cmd' @('build', '--debug', '--no-bundle')
+        $env:E2E_SKIP_BUILD = '1'
+        Invoke-Step npm @('run', 'test:smoke')
+        Invoke-Step npm @('run', 'test:e2e')
+    } finally {
+        Remove-Item Env:E2E_SKIP_BUILD -ErrorAction SilentlyContinue
+        Pop-Location
+    }
+}
 if ($Installer) {
     Invoke-Step 'ui/node_modules/.bin/tauri.cmd' @('build', '--bundles', 'nsis')
 }

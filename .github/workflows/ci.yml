@@ -125,6 +125,53 @@ jobs:
             echo installer=false >> "$GITHUB_OUTPUT"
           fi
 
+  # WebdriverIO + tauri-driver against the debug app: App's smoke test (every
+  # screen) and the video lesson (10 s clip generated with ffmpeg). Same gate as
+  # the installer: only when the app or the UI can have changed.
+  e2e:
+    name: End-to-end (Windows)
+    needs: [ui, changes]
+    if: needs.changes.outputs.installer == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - working-directory: ui
+        run: npm ci
+      # tauri-driver drives the app (prebuilt binary, cargo fallback).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-driver
+      # msedgedriver (preinstalled with Edge on the runner, $EDGEWEBDRIVER) drives
+      # WebView2; ffmpeg generates the test clip. If Edge and WebView2 versions ever
+      # drift, switch to msedgedriver-tool, which fetches the WebView2-matched driver.
+      - name: Test tools
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          "$env:EDGEWEBDRIVER" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Build the app once (debug, frontend embedded)
+        working-directory: ui
+        run: npx tauri build --debug --no-bundle
+      - name: Smoke test (every screen)
+        working-directory: ui
+        env:
+          E2E_SKIP_BUILD: "1"
+        run: npm run test:smoke
+      - name: Video lesson (10 s generated clip)
+        working-directory: ui
+        env:
+          E2E_SKIP_BUILD: "1"
+        run: npm run test:e2e
+
   installer:
     name: Windows installer
     needs: [no-data, rust, ui, changes]
