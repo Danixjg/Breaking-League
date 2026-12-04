@@ -10,12 +10,15 @@
 
 mod client;
 mod lockfile;
+mod process;
 mod session;
 
 pub use client::LcuClient;
 pub use lockfile::{
-    find_credentials, lockfile_candidates, parse_command_line, parse_lockfile, Credentials,
+    credentials_or, find_credentials, lockfile_candidates, parse_command_line, parse_lockfile,
+    Credentials,
 };
+pub use process::{credentials_from_processes, is_client_ux, running_client_credentials};
 pub use session::{
     is_unknown_champion, map_session, unknown_champion, LiveDraft, LivePlayer, LiveTurn, Phase,
     SKIPPED_BAN,

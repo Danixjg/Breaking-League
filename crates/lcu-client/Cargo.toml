@@ -13,6 +13,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 # Same HTTP client the app already uses; GET only, to 127.0.0.1 only.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Fallback when the game isn't in the default folder: the client process's
+# command line (specs/06-app.md). Process listing only.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [dev-dependencies]
 champions.workspace = true

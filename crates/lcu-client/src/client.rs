@@ -4,7 +4,7 @@
 //! send POST/PATCH/PUT/DELETE, and the host is always `127.0.0.1`. The client's
 //! self-signed certificate is accepted only because of that fixed host.
 
-use crate::lockfile::{find_credentials, lockfile_candidates, Credentials};
+use crate::lockfile::{credentials_or, lockfile_candidates, Credentials};
 use crate::session::{map_session, LiveDraft};
 use crate::LcuError;
 use core_model::ChampionId;
@@ -29,14 +29,18 @@ impl std::fmt::Debug for LcuClient {
 }
 
 impl LcuClient {
-    /// Find the running client (default lockfile paths) and connect.
+    /// Find the running client (default lockfile paths, else the client
+    /// process's command line) and connect.
     pub fn connect() -> Result<Self, LcuError> {
         Self::connect_with(None)
     }
 
     /// Like [`connect`](Self::connect), trying a user-set lockfile path first.
     pub fn connect_with(lockfile: Option<&Path>) -> Result<Self, LcuError> {
-        let creds = find_credentials(&lockfile_candidates(lockfile))?;
+        let creds = credentials_or(
+            &lockfile_candidates(lockfile),
+            crate::process::running_client_credentials,
+        )?;
         Ok(Self::from_credentials(&creds))
     }
 
