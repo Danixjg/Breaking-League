@@ -71,6 +71,18 @@ export const commands = {
 	 *  `enemy` (0–5 champions; the first one in the same role is the lane opponent).
 	 */
 	buildPlan: (champion: string, role: Role | null, enemy: string[], laneOpponent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BuildsView>("build_plan", { champion, role, enemy, laneOpponent }, options),
+	/**  The Settings screen: paths and where they come from, models, champion data. */
+	settingsView: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("settings_view", undefined, options),
+	/**
+	 *  Save the data and cache paths (blank = default), then reload the models and
+	 *  let the webview read images from the new cache.
+	 */
+	settingsSave: (settings: Settings, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("settings_save", { settings }, options),
+	/**
+	 *  Download any missing sprite sheets and the minimap now (in the background;
+	 *  `SheetsReady` fires when done).
+	 */
+	assetsDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("assets_download", undefined, options),
 };
 
 /** Events */
@@ -144,6 +156,16 @@ export type BuildsView = {
 export type ChampionChip = {
 	champion: string,
 	name: string,
+};
+
+export type ChampionData = {
+	/**  Data Dragon patch bundled with this build. */
+	patch: string,
+	champions: number,
+	sheets_cached: number,
+	sheets_missing: number,
+	/**  How to update the bundled data to a newer patch (a developer step). */
+	snapshot_command: string,
 };
 
 /**  Canonical champion ID = Data Dragon `id`, e.g. `"MonkeyKing"` for Wukong. */
@@ -448,6 +470,19 @@ export type OverlayTarget =
  */
 { kind: "InVideo"; element: Size; video: Size; minimap: NormRect };
 
+/**  Where each resolved path came from, so Settings can explain it. */
+export type PathSource = "Setting" | "Environment" | "Workspace" | "AppData" | "Missing";
+
+export type PathView = {
+	/**  Empty when not found. */
+	path: string,
+	source: PathSource,
+	/**  "From your setting", "From STL_DATA_DIR", … */
+	explain: string,
+	/**  The GRID data clone has a `lol/` folder; the cache folder exists. */
+	ok: boolean,
+};
+
 export type Phase = "Ready" | "Playing" | "Question" | "Reveal" | "Finished";
 
 export type PlacedMarker = {
@@ -632,6 +667,20 @@ export type Segment = {
 
 /**  GRID series ID, e.g. `"2754338"` (same as in the file name). */
 export type SeriesId = string;
+
+/**  What the user set on the Settings screen. Empty means "not set". */
+export type Settings = {
+	data_dir?: string | null,
+	cache_dir?: string | null,
+};
+
+export type SettingsView = {
+	saved: Settings,
+	data_dir: PathView,
+	cache_dir: PathView,
+	models: ModelStatus[],
+	champion_data: ChampionData,
+};
 
 /**
  *  A cached sprite sheet. `path` is an absolute file path; the frontend turns it into

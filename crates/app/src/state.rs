@@ -3,6 +3,7 @@
 use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
 use crate::sandbox::Sandbox;
+use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
 use lcu_client::{LcuClient, LiveDraft};
@@ -32,17 +33,24 @@ pub struct AppState {
     paths: RwLock<paths::ResolvedPaths>,
     models: RwLock<Arc<Models>>,
     sandbox: Mutex<Sandbox>,
+    /// Environment and directories, without the user's settings.
+    inputs: paths::PathInputs,
+    settings_file: PathBuf,
     live: Mutex<(LcuStatus, Option<LiveDraft>)>,
 }
 
 impl AppState {
-    pub fn new(champions: Champions, paths: paths::ResolvedPaths) -> Self {
+    /// `inputs` without the user's settings; they are read from `settings_file`.
+    pub fn new(champions: Champions, inputs: paths::PathInputs, settings_file: PathBuf) -> Self {
+        let paths = paths::resolve(&with_settings(&inputs, &Settings::load(&settings_file)));
         let models = load_models(&paths.cache_dir, &champions);
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
             models: RwLock::new(Arc::new(models)),
             sandbox: Mutex::new(Sandbox::default()),
+            inputs,
+            settings_file,
             live: Mutex::new((LcuStatus::not_running(), None)),
         }
     }
@@ -72,6 +80,28 @@ impl AppState {
             .read()
             .map(|m| Arc::clone(&m))
             .map_err(|_| "models lock poisoned".to_string())
+    }
+
+    pub fn settings(&self) -> Settings {
+        Settings::load(&self.settings_file)
+    }
+
+    /// Save new settings, resolve the paths again and reload the models from
+    /// the (possibly new) cache.
+    pub fn apply_settings(&self, settings: Settings) -> Result<paths::ResolvedPaths, String> {
+        let settings = settings.normalized();
+        settings.save(&self.settings_file)?;
+        let resolved = paths::resolve(&with_settings(&self.inputs, &settings));
+        let models = load_models(&resolved.cache_dir, &*self.champions()?);
+        *self
+            .paths
+            .write()
+            .map_err(|_| "paths lock poisoned".to_string())? = resolved.clone();
+        *self
+            .models
+            .write()
+            .map_err(|_| "models lock poisoned".to_string())? = Arc::new(models);
+        Ok(resolved)
     }
 
     /// Latest League client status and champ select (updated by the poller).
@@ -124,6 +154,14 @@ fn path_inputs(app: &tauri::App) -> paths::PathInputs {
         setting_cache_dir: None,
         search_from,
         app_data_dir: app.path().app_local_data_dir().ok(),
+    }
+}
+
+fn with_settings(inputs: &paths::PathInputs, s: &Settings) -> paths::PathInputs {
+    paths::PathInputs {
+        setting_data_dir: s.data_path(),
+        setting_cache_dir: s.cache_path(),
+        ..inputs.clone()
     }
 }
 
@@ -187,10 +225,10 @@ pub fn poll_league_client(app: tauri::AppHandle) {
 }
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let resolved = paths::resolve(&path_inputs(app));
     let base = Champions::load_bundled()?;
-    let cache_dir = resolved.cache_dir.clone();
-    let state = AppState::new(base, resolved);
+    let settings_file = app.path().app_config_dir()?.join(SETTINGS_FILE);
+    let state = AppState::new(base, path_inputs(app), settings_file);
+    let cache_dir = state.cache_dir()?;
     let champions = state.champions()?;
     app.manage(state);
 

@@ -16,6 +16,7 @@ pub mod live;
 pub mod models;
 pub mod paths;
 pub mod sandbox;
+pub mod settings;
 mod state;
 #[cfg(test)]
 mod test_support;
@@ -85,6 +86,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             lesson::commands::lesson_score,
             commands::models_status,
             commands::build_plan,
+            commands::settings_view,
+            commands::settings_save,
+            commands::assets_download,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,

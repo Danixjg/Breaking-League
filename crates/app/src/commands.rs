@@ -204,3 +204,49 @@ pub fn build_plan(
         lane.as_ref(),
     ))
 }
+
+fn settings_view_of(state: &AppState) -> Result<crate::settings::SettingsView, String> {
+    let champions = state.champions()?;
+    let paths = state.paths()?;
+    let (data_dir, cache_dir) = crate::settings::path_views(&paths);
+    Ok(crate::settings::SettingsView {
+        saved: state.settings(),
+        data_dir,
+        cache_dir,
+        models: state.models()?.status.clone(),
+        champion_data: crate::settings::champion_data(
+            &champions,
+            &icons::icon_sheets(&champions, &paths.cache_dir),
+        ),
+    })
+}
+
+/// The Settings screen: paths and where they come from, models, champion data.
+#[tauri::command]
+#[specta::specta]
+pub fn settings_view(state: State<'_, AppState>) -> Result<crate::settings::SettingsView, String> {
+    settings_view_of(&state)
+}
+
+/// Save the data and cache paths (blank = default), then reload the models and
+/// let the webview read images from the new cache.
+#[tauri::command]
+#[specta::specta]
+pub fn settings_save(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    settings: crate::settings::Settings,
+) -> Result<crate::settings::SettingsView, String> {
+    let resolved = state.apply_settings(settings)?;
+    crate::state::allow_assets(&app, &resolved.cache_dir)?;
+    settings_view_of(&state)
+}
+
+/// Download any missing sprite sheets and the minimap now (in the background;
+/// `SheetsReady` fires when done).
+#[tauri::command]
+#[specta::specta]
+pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    crate::state::download_missing_assets(app, state.champions()?, state.cache_dir()?);
+    Ok(())
+}
