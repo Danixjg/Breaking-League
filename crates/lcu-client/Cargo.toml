@@ -8,6 +8,14 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# Same HTTP client the app already uses; GET only, to 127.0.0.1 only.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+champions.workspace = true
 
 [lints]
 workspace = true

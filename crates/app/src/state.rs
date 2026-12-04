@@ -1,0 +1,201 @@
+//! Process-wide state owned by the Tauri app and the startup sequence.
+
+use crate::engines::draft::DraftModel;
+use crate::live::LcuStatus;
+use crate::sandbox::Sandbox;
+use crate::{ddragon, paths};
+use champions::Champions;
+use lcu_client::{LcuClient, LiveDraft};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+use tauri::Manager;
+use tauri_specta::Event;
+
+/// Sent when the background download of sprite sheets finishes; the UI reloads
+/// `icon_sheets` and the initials are replaced by icons.
+#[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
+pub struct SheetsReady {
+    /// Downloads that failed (empty when everything is cached).
+    pub errors: Vec<String>,
+}
+
+/// Sent when the League client status or its champ select changes; the Draft
+/// screen's Live mode reloads `draft_live`.
+#[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
+pub struct LiveDraftChanged {
+    pub status: LcuStatus,
+}
+
+pub struct AppState {
+    champions: RwLock<Arc<Champions>>,
+    paths: RwLock<paths::ResolvedPaths>,
+    draft_model: RwLock<Arc<DraftModel>>,
+    sandbox: Mutex<Sandbox>,
+    live: Mutex<(LcuStatus, Option<LiveDraft>)>,
+}
+
+impl AppState {
+    pub fn new(champions: Champions, paths: paths::ResolvedPaths) -> Self {
+        let model = DraftModel::stub(&champions);
+        Self {
+            champions: RwLock::new(Arc::new(champions)),
+            paths: RwLock::new(paths),
+            draft_model: RwLock::new(Arc::new(model)),
+            sandbox: Mutex::new(Sandbox::default()),
+            live: Mutex::new((LcuStatus::not_running(), None)),
+        }
+    }
+
+    /// The current champion/item base (shared, cheap to clone).
+    pub fn champions(&self) -> Result<Arc<Champions>, String> {
+        self.champions
+            .read()
+            .map(|c| Arc::clone(&c))
+            .map_err(|_| "champion data lock poisoned".to_string())
+    }
+
+    pub fn paths(&self) -> Result<paths::ResolvedPaths, String> {
+        self.paths
+            .read()
+            .map(|p| p.clone())
+            .map_err(|_| "paths lock poisoned".to_string())
+    }
+
+    pub fn cache_dir(&self) -> Result<PathBuf, String> {
+        Ok(self.paths()?.cache_dir)
+    }
+
+    pub fn draft_model(&self) -> Result<Arc<DraftModel>, String> {
+        self.draft_model
+            .read()
+            .map(|m| Arc::clone(&m))
+            .map_err(|_| "draft model lock poisoned".to_string())
+    }
+
+    /// Latest League client status and champ select (updated by the poller).
+    pub fn live(&self) -> Result<(LcuStatus, Option<LiveDraft>), String> {
+        self.live
+            .lock()
+            .map(|l| l.clone())
+            .map_err(|_| "live lock poisoned".to_string())
+    }
+
+    /// Store a poll result; true when it differs from the previous one.
+    pub fn set_live(&self, status: LcuStatus, draft: Option<LiveDraft>) -> Result<bool, String> {
+        let mut guard = self
+            .live
+            .lock()
+            .map_err(|_| "live lock poisoned".to_string())?;
+        let next = (status, draft);
+        let changed = *guard != next;
+        *guard = next;
+        Ok(changed)
+    }
+
+    /// Run `f` on the sandbox while holding its lock.
+    pub fn with_sandbox<T>(&self, f: impl FnOnce(&mut Sandbox) -> T) -> Result<T, String> {
+        let mut guard = self
+            .sandbox
+            .lock()
+            .map_err(|_| "sandbox lock poisoned".to_string())?;
+        Ok(f(&mut guard))
+    }
+}
+
+/// Environment and Tauri directories → resolved paths.
+fn path_inputs(app: &tauri::App) -> paths::PathInputs {
+    let env_path = |name| std::env::var_os(name).map(PathBuf::from);
+    let mut search_from = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        search_from.push(cwd);
+    }
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        search_from.push(exe_dir);
+    }
+    paths::PathInputs {
+        env_data_dir: env_path("STL_DATA_DIR"),
+        env_cache_dir: env_path("BL_CACHE_DIR"),
+        setting_data_dir: None,
+        setting_cache_dir: None,
+        search_from,
+        app_data_dir: app.path().app_local_data_dir().ok(),
+    }
+}
+
+/// Let the webview load cached Data Dragon images through the asset protocol.
+pub fn allow_assets(app: &tauri::AppHandle, cache_dir: &Path) -> Result<(), String> {
+    let dir = cache_dir.join("ddragon");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    app.asset_protocol_scope()
+        .allow_directory(&dir, true)
+        .map_err(|e| e.to_string())
+}
+
+/// Download missing sprite sheets and the minimap off the main thread.
+pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cache_dir: PathBuf) {
+    std::thread::spawn(move || {
+        let plan = ddragon::missing_assets(&base, &cache_dir);
+        let errors = if plan.is_empty() {
+            Vec::new()
+        } else {
+            ddragon::fetch_all(&plan, &ddragon::http_get)
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        for e in &errors {
+            eprintln!("Data Dragon: {e}");
+        }
+        if let Err(e) = (SheetsReady { errors }).emit(&app) {
+            eprintln!("could not notify the UI: {e}");
+        }
+    });
+}
+
+/// Poll the League client once a second (GET only) and notify the UI on change.
+/// Reconnects when the client restarts (new lockfile, new port and password).
+pub fn poll_league_client(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut client: Option<LcuClient> = None;
+        loop {
+            if client.is_none() {
+                client = LcuClient::connect().ok();
+            }
+            let state = app.state::<AppState>();
+            let result = match (&client, state.champions()) {
+                (Some(c), Ok(base)) => c.session(|key| base.by_key(key).map(|ch| ch.id.clone())),
+                _ => Err(lcu_client::LcuError::NotRunning),
+            };
+            if result.is_err() {
+                client = None;
+            }
+            let status = LcuStatus::from_poll(&result);
+            let draft = result.ok().flatten();
+            if let Ok(true) = state.set_live(status.clone(), draft) {
+                if let Err(e) = (LiveDraftChanged { status }).emit(&app) {
+                    eprintln!("could not notify the UI: {e}");
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
+
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let resolved = paths::resolve(&path_inputs(app));
+    let base = Champions::load_bundled()?;
+    let cache_dir = resolved.cache_dir.clone();
+    let state = AppState::new(base, resolved);
+    let champions = state.champions()?;
+    app.manage(state);
+
+    let handle = app.handle().clone();
+    allow_assets(&handle, &cache_dir)?;
+    download_missing_assets(handle.clone(), champions, cache_dir);
+    poll_league_client(handle);
+    Ok(())
+}

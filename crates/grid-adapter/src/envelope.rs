@@ -54,6 +54,9 @@ pub struct Entity {
     pub id: String,
     #[serde(default)]
     pub state: Option<Box<RawValue>>,
+    /// What this event changed on the entity (e.g. the assisters of a kill).
+    #[serde(default, rename = "stateDelta")]
+    pub state_delta: Option<Box<RawValue>>,
 }
 
 /// Iterates `(session, envelope)`. Sessions count from 1 and advance at every
