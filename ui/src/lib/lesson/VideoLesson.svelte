@@ -12,7 +12,7 @@
   import SideMinimap from '../video/SideMinimap.svelte'
   import VideoPlayer from '../video/VideoPlayer.svelte'
   import type { MapArrow, OverlayLayout, Point, Portrait, Size, SyncState, VideoInfo } from '../video/types'
-  import { LessonController, type LessonBackend, type LessonView } from './controller'
+  import { LessonHost, type ClockKey, type LessonBackend, type LessonController, type LessonView } from './controller'
   import LessonPanel from './LessonPanel.svelte'
   import type { Lesson } from './types'
 
@@ -50,7 +50,7 @@
   let view = $state<LessonView>({ phase: 'Ready', run: null, cue: null, score: null, error: null })
   let overlay = $state<OverlayLayout | null>(null)
   let cardAt = $state<Point>({ x: 16, y: 16 })
-  let unsubscribe: (() => void) | null = null
+  const host = new LessonHost((v) => (view = v))
 
   const synced = $derived(!!info && !!player && !!sync && sync.anchors.length > 0)
   const step = $derived(view.run ? lesson.steps[view.run.step] : undefined)
@@ -64,31 +64,34 @@
     return out
   })
 
-  /**
-   * (Re)builds the controller only when the clock source changes (video attached or
-   * first synced). New anchors don't restart the lesson: the clock reads the
-   * latest sync through getters.
-   */
+  function makeClock(key: ClockKey) {
+    const p = key.video ? player : null
+    return p
+      ? new VideoClock(
+          p,
+          () => sync?.segments ?? [],
+          (t) => (sync ? videoApi.gameToVideo({ videoId: sync.video_id, gameId: sync.game_id }, t) : Promise.resolve(t)),
+        )
+      : new GameClock()
+  }
+
+  // A new lesson (or backend) gets a new controller and starts from Ready.
   $effect(() => {
-    const useVideo = synced
-    const p = player
     const l = lesson
     const b = backend
     untrack(() => {
-      const clock =
-        useVideo && p
-          ? new VideoClock(
-              p,
-              () => sync?.segments ?? [],
-              (t) => (sync ? videoApi.gameToVideo({ videoId: sync.video_id, gameId: sync.game_id }, t) : Promise.resolve(t)),
-            )
-          : new GameClock()
-      unsubscribe?.()
-      controller?.dispose()
-      const c = new LessonController(l, b, clock)
-      controller = c
-      unsubscribe = c.subscribe((v) => (view = v))
+      const key: ClockKey = { video: synced, player }
+      host.load(l, b, key, () => makeClock(key))
+      controller = host.controller
     })
+  })
+
+  // The clock source changing (video attached, or first synced) moves the same
+  // lesson to the new clock: the run and answers are kept. New anchors don't switch
+  // clocks; the video clock reads the latest sync through getters.
+  $effect(() => {
+    const key: ClockKey = { video: synced, player }
+    untrack(() => void host.useClock(key, () => makeClock(key)))
   })
 
   // Arrows over the video's own minimap, and where the card goes.
@@ -110,10 +113,7 @@
       .catch(() => {})
   })
 
-  onDestroy(() => {
-    unsubscribe?.()
-    controller?.dispose()
-  })
+  onDestroy(() => host.dispose())
 
   function setPlayer(p: Player | null) {
     player = p
