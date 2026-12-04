@@ -30,7 +30,7 @@ fn summary(d: &LiveDraft) -> Vec<(Side, ActionKind, String)> {
 }
 
 #[test]
-fn ban_phase_keeps_completed_bans_and_ignores_hovers_and_empty_bans() {
+fn ban_phase_keeps_completed_and_skipped_bans_and_ignores_hovers() {
     let d = map("ban_phase.json");
     assert_eq!(d.phase, Phase::BanPick);
     assert_eq!(d.format, DraftFormat::RankedSolo);
@@ -40,13 +40,19 @@ fn ban_phase_keeps_completed_bans_and_ignores_hovers_and_empty_bans() {
         summary(&d),
         vec![
             (Side::Blue, ActionKind::Ban, "Aatrox".to_string()),
+            // A completed ban with champion 0: skipped, kept in its slot.
+            (
+                Side::Blue,
+                ActionKind::Ban,
+                lcu_client::SKIPPED_BAN.to_string()
+            ),
             (Side::Red, ActionKind::Ban, "Akali".to_string()),
         ]
     );
     // seq follows completion order in the session.
     assert_eq!(
         d.actions.iter().map(|a| a.seq).collect::<Vec<_>>(),
-        vec![0, 1]
+        vec![0, 1, 2]
     );
     // The local player is banning right now.
     assert_eq!(
@@ -85,8 +91,24 @@ fn mid_pick_from_red_side() {
             (Side::Red, ActionKind::Pick, "Vi".to_string()),
         ]
     );
-    // 9 real bans (cell 1 skipped its ban) + 3 picks.
-    assert_eq!(d.actions.len(), 12);
+    // 10 bans (cell 1 skipped its ban: kept, with no champion) + 3 picks.
+    assert_eq!(d.actions.len(), 13);
+    let skipped: Vec<_> = d
+        .actions
+        .iter()
+        .filter(|a| a.champion.0 == lcu_client::SKIPPED_BAN)
+        .collect();
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(
+        (skipped[0].side, skipped[0].kind),
+        (Side::Blue, ActionKind::Ban)
+    );
+    // Actions keep their place in the sequence.
+    assert!(d
+        .actions
+        .iter()
+        .enumerate()
+        .all(|(i, a)| usize::from(a.seq) == i));
     // Blue's B2 hover (Lee Sin) is not a pick yet.
     assert!(!d.actions.iter().any(|a| a.champion == id("LeeSin")));
     assert_eq!(

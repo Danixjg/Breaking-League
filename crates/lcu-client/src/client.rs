@@ -208,9 +208,10 @@ mod tests {
         let client = LcuClient::plain_http(port, "pw");
 
         let d = client.session(resolve).unwrap().unwrap();
-        assert_eq!(d.actions.len(), 2);
+        // Two bans and a skipped one (kept, with no champion).
+        assert_eq!(d.actions.len(), 3);
         assert!(client.session(resolve).unwrap().is_none());
-        assert_eq!(client.session(resolve).unwrap().unwrap().actions.len(), 19);
+        assert_eq!(client.session(resolve).unwrap().unwrap().actions.len(), 20); // 10 bans (one skipped) + 10 picks
 
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 3);
