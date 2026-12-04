@@ -9,6 +9,7 @@
 use crate::envelope::{Event, FeedReader};
 use crate::error::GridError;
 use crate::roles::{apart, assign, RoleEvidence, LANING_WINDOW};
+use crate::timeline::{ItemNames, ItemRef};
 use champions::Champions;
 use core_model::{
     ActionKind, ChampionId, Draft, DraftAction, DraftFormat, GameId, GameRecord, GameRef, ItemId,
@@ -146,6 +147,9 @@ struct SessionAcc {
     games: HashMap<String, GameAcc>,
     rolled_back: HashSet<String>,
     last_full: Option<Value>,
+    item_names: ItemNames,
+    /// Purchase / undo / sale events, named at the end of the session.
+    item_events: Vec<ItemRef>,
 }
 
 impl SessionAcc {
@@ -206,6 +210,9 @@ impl SessionAcc {
                     acc.laning.push(snapshot);
                 }
             }
+        }
+        if let Some(item) = self.item_names.read(e) {
+            self.item_events.push(item);
         }
         match e.kind.as_str() {
             "series-!started-game" => {
@@ -288,6 +295,17 @@ impl Builder<'_> {
     }
 
     fn session(&mut self, session: u8, acc: SessionAcc) -> SessionData {
+        for item in &acc.item_events {
+            match acc.item_names.name(item) {
+                Some(name) => {
+                    self.item(name);
+                }
+                None => bump(
+                    &mut self.unresolved_items,
+                    &format!("GRID item {}", item.grid_id),
+                ),
+            }
+        }
         let final_state = acc.last_full.unwrap_or(Value::Null);
         let valid = final_state["valid"].as_bool().unwrap_or(false);
         let final_games: HashMap<&str, &Value> = final_state["games"]

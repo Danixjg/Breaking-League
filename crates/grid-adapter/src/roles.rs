@@ -182,7 +182,7 @@ fn permutations(k: usize, items: &mut [usize; 5], out: &mut Vec<[usize; 5]>) {
 
 /// Mean normalised distance between each pair of players over position
 /// snapshots (one per event in the laning window, players in team order).
-/// Pairs never seen together get [`NO_POSITION`].
+/// Pairs never seen together get the `NO_POSITION` cost.
 pub fn apart(snapshots: &[[Option<(f64, f64)>; 5]]) -> [[f64; 5]; 5] {
     let mut sum = [[0.0; 5]; 5];
     let mut count = [[0u32; 5]; 5];

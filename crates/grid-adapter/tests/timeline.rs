@@ -3,6 +3,7 @@
 
 mod common;
 
+use champions::Champions;
 use common::*;
 use core_model::{GameEvent, GameId, GameRef, Objective, SeriesId, Side, Timeline};
 use grid_adapter::{read_timeline, FeedReader, GridError};
@@ -19,8 +20,17 @@ fn game_ref(session: u8) -> GameRef {
     }
 }
 
+fn champs() -> Champions {
+    Champions::load_bundled().unwrap()
+}
+
 fn timeline(events: Vec<Value>) -> Timeline {
-    read_timeline(FeedReader::new(Cursor::new(feed(events))), &game_ref(1)).unwrap()
+    read_timeline(
+        FeedReader::new(Cursor::new(feed(events))),
+        &game_ref(1),
+        &champs(),
+    )
+    .unwrap()
 }
 
 /// Feed start, a full state with sides and bounds, then `body`, then the win at `end`.
@@ -477,7 +487,12 @@ fn only_the_requested_game_and_session_are_read() {
 
     let mut two = vec![started_feed(), started_game(G), team_won(G, RED, 60)];
     two.extend(game(vec![], 120));
-    let s2 = read_timeline(FeedReader::new(Cursor::new(feed(two))), &game_ref(2)).unwrap();
+    let s2 = read_timeline(
+        FeedReader::new(Cursor::new(feed(two))),
+        &game_ref(2),
+        &champs(),
+    )
+    .unwrap();
     assert_eq!(s2.frames.len(), 3, "session 2's copy of the game id");
 }
 
@@ -485,7 +500,12 @@ fn only_the_requested_game_and_session_are_read() {
 fn unknown_game_is_an_error() {
     let mut r = game_ref(1);
     r.game_id = GameId("nope".into());
-    let err = read_timeline(FeedReader::new(Cursor::new(feed(game(vec![], 60)))), &r).unwrap_err();
+    let err = read_timeline(
+        FeedReader::new(Cursor::new(feed(game(vec![], 60)))),
+        &r,
+        &champs(),
+    )
+    .unwrap_err();
     assert!(matches!(err, GridError::UnknownGame(_)), "{err}");
 }
 
@@ -540,6 +560,101 @@ fn a_wild_clock_repeated_inside_one_envelope_is_still_ignored() {
     text.push_str(&envelope(999, vec![wild(), wild(), wild()]));
     text.push('\n');
     text.push_str(&feed(vec![tick(110, json!([])), win]));
-    let tl = read_timeline(FeedReader::new(Cursor::new(text)), &game_ref(1)).unwrap();
+    let tl = read_timeline(FeedReader::new(Cursor::new(text)), &game_ref(1), &champs()).unwrap();
     assert_eq!(tl.frames.len(), 200 / 60 + 1);
+}
+
+/// An item event; `name` is only on purchases (GRID leaves it off undos and sales).
+fn item(clock: i64, kind: &str, who: &str, grid_id: &str, name: Option<&str>) -> Value {
+    let mut e = at(clock, kind, ("player", who), ("item", grid_id), json!([]));
+    e["target"]["state"] = match name {
+        Some(n) => json!({"id": grid_id, "name": n, "quantity": 1}),
+        None => json!({"id": grid_id, "statePath": []}),
+    };
+    e
+}
+
+/// A rune item (never bought) shows up in the inventory on another item event,
+/// then gets sold.
+fn sale_after_inventory() -> Vec<Value> {
+    let mut potion = item(
+        490,
+        "player-purchased-item",
+        "p-blue-1",
+        "i-pot",
+        Some("Health Potion"),
+    );
+    potion["actor"]["state"] = json!({"id": "p-blue-1", "game": {"inventory": {"items": [
+        {"id": "i-pot", "name": "Health Potion"},
+        {"id": "i-biscuit", "name": "Total Biscuit of Everlasting Will"}
+    ]}}});
+    vec![
+        potion,
+        item(500, "player-sold-item", "p-blue-1", "i-biscuit", None),
+    ]
+}
+
+#[test]
+fn purchases_undos_and_sales_become_item_events() {
+    let mut body = vec![
+        item(
+            0,
+            "player-purchased-item",
+            "p-blue-0",
+            "i-blade",
+            Some("Doran's Blade"),
+        ),
+        item(
+            0,
+            "player-purchased-item",
+            "p-blue-4",
+            "i-ward",
+            Some("Control Ward"),
+        ),
+        item(5, "player-!purchased-item", "p-blue-4", "i-ward", None),
+        item(
+            200,
+            "player-purchased-item",
+            "p-blue-0",
+            "i-boots",
+            Some("Berserker's Greaves"),
+        ),
+        item(450, "player-sold-item", "p-blue-0", "i-blade", None),
+        // A name the champions snapshot doesn't know: no event (the census counts it).
+        item(
+            550,
+            "player-purchased-item",
+            "p-blue-0",
+            "i-x",
+            Some("Imaginary Sword"),
+        ),
+    ];
+    // Never bought, only seen in an inventory (e.g. a rune item), then sold.
+    body.splice(5..5, sale_after_inventory());
+    let tl = timeline(game(body, 600));
+    let items: Vec<(u32, bool, &str, u32)> = tl
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::ItemPurchased { t, player, item } => {
+                Some((*t, true, player.0.as_str(), item.0))
+            }
+            GameEvent::ItemUndone { t, player, item } => {
+                Some((*t, false, player.0.as_str(), item.0))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        items,
+        vec![
+            (0, true, "p-blue-0", 1055),
+            (0, true, "p-blue-4", 2055),
+            (5, false, "p-blue-4", 2055),
+            (200, true, "p-blue-0", 3006),
+            (450, false, "p-blue-0", 1055),
+            (490, true, "p-blue-1", 2003),
+            (500, false, "p-blue-1", 2010),
+        ]
+    );
 }

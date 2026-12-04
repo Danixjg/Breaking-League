@@ -166,6 +166,34 @@ fn unresolved_names_are_reported_not_dropped_silently() {
 }
 
 #[test]
+fn unresolved_purchase_names_and_unknown_undone_items_are_reported() {
+    let mut ev = vec![started_feed(), started_game("g1")];
+    let mut buy = event(
+        "player-purchased-item",
+        ("player", "p-blue-0"),
+        ("item", "i-x"),
+        json!({"seriesState": {"id": SERIES, "games": [{"id": "g1", "clock": {"currentSeconds": 30}}]}}),
+    );
+    buy["target"]["state"] = json!({"id": "i-x", "name": "Imaginary Shield"});
+    ev.push(buy);
+    let mut undo = event(
+        "player-sold-item",
+        ("player", "p-blue-0"),
+        ("item", "i-never-named"),
+        json!({"seriesState": {"id": SERIES, "games": [{"id": "g1", "clock": {"currentSeconds": 40}}]}}),
+    );
+    undo["target"]["state"] = json!({"id": "i-never-named"});
+    ev.push(undo);
+    ev.push(full_state(&[("g1", true, 100, Some(BLUE))], true));
+    let series = read_series(SERIES, FeedReader::new(Cursor::new(feed(ev))), &champs()).unwrap();
+    assert_eq!(series.unresolved_items.get("Imaginary Shield"), Some(&1));
+    assert_eq!(
+        series.unresolved_items.get("GRID item i-never-named"),
+        Some(&1)
+    );
+}
+
+#[test]
 fn counts_event_types() {
     let series = read_series(
         SERIES,

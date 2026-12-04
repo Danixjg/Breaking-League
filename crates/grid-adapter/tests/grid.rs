@@ -255,6 +255,7 @@ fn full_corpus_timelines_hold_their_invariants() {
     let (mut games, mut frames, mut kills, mut objectives) = (0usize, 0usize, 0usize, 0usize);
     let (mut dragons, mut plates, mut towers, mut nexus, mut pauses) = (0, 0, 0, 0, 0);
     let mut stale = 0usize;
+    let (mut purchases, mut undos) = (0usize, 0usize);
     let mut positions = 0usize;
     for e in &src.index().entries {
         let s = src.series(&e.series_id).unwrap();
@@ -296,6 +297,8 @@ fn full_corpus_timelines_hold_their_invariants() {
                         }
                     }
                     GameEvent::Paused { .. } => pauses += 1,
+                    GameEvent::ItemPurchased { .. } => purchases += 1,
+                    GameEvent::ItemUndone { .. } => undos += 1,
                     _ => {}
                 }
             }
@@ -304,7 +307,7 @@ fn full_corpus_timelines_hold_their_invariants() {
     let elapsed = start.elapsed();
     eprintln!(
         "games {games}, frames {frames}, kills {kills}, objectives {objectives} \
-         (dragons {dragons}, plates {plates}, towers {towers}, nexus {nexus}), pauses {pauses}, \
+         (dragons {dragons}, plates {plates}, towers {towers}, nexus {nexus}), pauses {pauses}, items purchased {purchases} undone {undos}, \
          positions older than 10 s: {stale} of {positions}, {elapsed:?}"
     );
     assert_eq!(games, 1741);

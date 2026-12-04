@@ -29,11 +29,16 @@
 //! Atakhan variant from the NPC id), plates (`*-completed-destroyTurretPlate*`),
 //! towers, inhibitors (`fortifier`) and nexus (`base`) from `*-destroyed-*`, pauses
 //! (`series-paused-game` / `series-resumed-game`; `series-!paused-game` drops the
-//! pause). An objective's `side` is the side that took it. GRID's `*-completed-slay*`
+//! pause), items (`player-purchased-item` -> `ItemPurchased`; `player-!purchased-item`
+//! and `player-sold-item` -> `ItemUndone`). GRID names the item only on purchases;
+//! undos and sales carry just GRID's item id, which is mapped back to the name seen
+//! on an earlier event of the feed. Names `champions` doesn't know get no event
+//! (`read_series` reports them in `unresolved_items`). An objective's `side` is the side that took it. GRID's `*-completed-slay*`
 //! and `*-completed-destroyTower` duplicates are not read.
 
 use crate::envelope::{Event, FeedReader};
 use crate::error::GridError;
+use champions::Champions;
 use core_model::{
     Frame, GameEvent, GameRef, Objective, ObjectiveTimers, PlayerFrame, PlayerId, Side, Timeline,
     Vec2,
@@ -257,6 +262,8 @@ struct GameBuilder {
     npcs: HashMap<String, NpcState>,
     frames: Vec<Frame>,
     events: Vec<GameEvent>,
+    /// Item events, named at the end (some names only show up later in the feed).
+    items: Vec<(u32, PlayerId, ItemRef)>,
 }
 
 impl GameBuilder {
@@ -274,6 +281,7 @@ impl GameBuilder {
             npcs: HashMap::new(),
             frames: Vec::new(),
             events: Vec::new(),
+            items: Vec::new(),
         }
     }
 
@@ -608,9 +616,38 @@ impl GameBuilder {
         }
     }
 
-    fn finish(mut self) -> Result<Timeline, GridError> {
+    fn item(&mut self, e: &Event, item: ItemRef) {
+        let t = self.t();
+        if self.end.is_some_and(|end| t > end) {
+            return;
+        }
+        self.items.push((t, PlayerId(e.actor.id.clone()), item));
+    }
+
+    fn finish(mut self, names: &ItemNames, champions: &Champions) -> Result<Timeline, GridError> {
         if !self.seen {
             return Err(GridError::UnknownGame(self.game.game_id.0.clone()));
+        }
+        for (t, player, item) in std::mem::take(&mut self.items) {
+            let Some(id) = names
+                .name(&item)
+                .and_then(|n| champions.resolve_item_name(n))
+                .map(|i| i.id)
+            else {
+                continue;
+            };
+            self.events.push(match item.action {
+                ItemAction::Purchased => GameEvent::ItemPurchased {
+                    t,
+                    player,
+                    item: id,
+                },
+                ItemAction::Undone => GameEvent::ItemUndone {
+                    t,
+                    player,
+                    item: id,
+                },
+            });
         }
         let end = self.end.unwrap_or_else(|| self.t());
         self.frames_through(end);
@@ -642,12 +679,158 @@ fn assists(e: &Event) -> Vec<PlayerId> {
         .collect()
 }
 
+/// GRID item id -> name, learned from item events (their item, and the actor's inventory).
+#[derive(Default)]
+pub(crate) struct ItemNames(HashMap<String, String>);
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct NamedItem {
+    id: Option<String>,
+    name: Option<String>,
+}
+
+/// `actor.state` of an item event: the player's inventory after it.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InventoryHolder {
+    game: Option<InventoryGame>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InventoryGame {
+    inventory: Option<Inventory>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Inventory {
+    items: Option<Vec<NamedItem>>,
+}
+
+/// The inventories in a `seriesState`.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InventoryState {
+    games: Option<Vec<InventoryStateGame>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InventoryStateGame {
+    teams: Option<Vec<InventoryStateTeam>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InventoryStateTeam {
+    players: Option<Vec<InventoryGame>>,
+}
+
+/// A purchase, undo or sale, named once the whole feed has been read.
+#[derive(Clone, Debug)]
+pub(crate) struct ItemRef {
+    pub(crate) action: ItemAction,
+    pub(crate) grid_id: String,
+    named: Option<String>,
+}
+
+/// What an item event does, if it is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ItemAction {
+    Purchased,
+    Undone,
+}
+
+impl ItemNames {
+    fn learn(&mut self, items: impl Iterator<Item = NamedItem>) {
+        for item in items {
+            if let (Some(id), Some(name)) = (item.id, item.name) {
+                self.0.entry(id).or_insert(name);
+            }
+        }
+    }
+
+    /// Learns the inventories in the event's `seriesState`.
+    fn learn_state(&mut self, e: &Event) {
+        let Some(raw) = &e.series_state else { return };
+        let Ok(state) = serde_json::from_str::<InventoryState>(raw.get()) else {
+            return;
+        };
+        let items = state
+            .games
+            .into_iter()
+            .flatten()
+            .flat_map(|g| g.teams.into_iter().flatten())
+            .flat_map(|t| t.players.into_iter().flatten())
+            .flat_map(|p| p.inventory.and_then(|i| i.items).into_iter().flatten());
+        self.learn(items);
+    }
+
+    /// Learns the item names on any event (item events and full states) and,
+    /// for a purchase, undo or sale, returns what to name later with [`ItemNames::name`].
+    pub(crate) fn read(&mut self, e: &Event) -> Option<ItemRef> {
+        if e.includes_full_state && e.target.kind != "item" {
+            self.learn_state(e);
+        }
+        self.read_item(e)
+    }
+
+    /// Learns the name on an item event and returns the event's action and item
+    /// name (`None` for an id never named in the feed).
+    fn read_item(&mut self, e: &Event) -> Option<ItemRef> {
+        if e.target.kind != "item" {
+            return None;
+        }
+        let named = e
+            .target
+            .state
+            .as_deref()
+            .and_then(|r| serde_json::from_str::<NamedItem>(r.get()).ok())
+            .and_then(|n| n.name);
+        if let Some(name) = &named {
+            self.0.insert(e.target.id.clone(), name.clone());
+        }
+        // Items a player gets without buying them (rune items such as Total
+        // Biscuit of Everlasting Will) and some purchases are only named in
+        // inventories: the actor's, and the ones in the event's state.
+        let held = e
+            .actor
+            .state
+            .as_deref()
+            .and_then(|r| serde_json::from_str::<InventoryHolder>(r.get()).ok())
+            .and_then(|h| h.game?.inventory?.items);
+        self.learn(held.into_iter().flatten());
+        self.learn_state(e);
+        let action = match e.kind.as_str() {
+            "player-purchased-item" => ItemAction::Purchased,
+            "player-!purchased-item" | "player-sold-item" => ItemAction::Undone,
+            _ => return None,
+        };
+        Some(ItemRef {
+            action,
+            grid_id: e.target.id.clone(),
+            named,
+        })
+    }
+
+    /// The item's name: the one on its event, else any learnt for its GRID id.
+    pub(crate) fn name<'a>(&'a self, item: &'a ItemRef) -> Option<&'a str> {
+        item.named
+            .as_deref()
+            .or_else(|| self.0.get(&item.grid_id).map(String::as_str))
+    }
+}
+
 /// Reads the timelines of `games` from one series feed in a single pass.
 /// Returns them in the order asked; a game missing from its session is an error.
 pub fn read_timelines<R: BufRead>(
     reader: FeedReader<R>,
     games: &[GameRef],
+    champions: &Champions,
 ) -> Result<Vec<Timeline>, GridError> {
+    let mut names = ItemNames::default();
     let mut builders: Vec<GameBuilder> = games.iter().cloned().map(GameBuilder::new).collect();
     let mut current: Option<usize> = None;
     let mut session = 0u8;
@@ -681,20 +864,28 @@ pub fn read_timelines<R: BufRead>(
                     b.apply_state(g);
                 }
             }
+            let item = names.read(e);
             if let Some(i) = current {
                 builders[i].apply_event(e);
+                if let Some(item) = item {
+                    builders[i].item(e, item);
+                }
             }
         }
     }
-    builders.into_iter().map(GameBuilder::finish).collect()
+    builders
+        .into_iter()
+        .map(|b| b.finish(&names, champions))
+        .collect()
 }
 
 /// [`read_timelines`] for one game.
 pub fn read_timeline<R: BufRead>(
     reader: FeedReader<R>,
     game: &GameRef,
+    champions: &Champions,
 ) -> Result<Timeline, GridError> {
-    read_timelines(reader, std::slice::from_ref(game))?
+    read_timelines(reader, std::slice::from_ref(game), champions)?
         .pop()
         .ok_or_else(|| GridError::UnknownGame(game.game_id.0.clone()))
 }
