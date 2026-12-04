@@ -202,6 +202,7 @@ pub fn build_plan(
         role,
         &enemy,
         lane.as_ref(),
+        &state.games().games(),
     ))
 }
 

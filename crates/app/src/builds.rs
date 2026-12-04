@@ -2,9 +2,10 @@
 //! (damage-profile bar, recommended path with rates and lifts, situational items
 //! with when to buy them, the comp-type comparison and a pro example).
 
+use crate::scout::ScoutGame;
 use crate::vm::Role;
 use champions::Champions;
-use core_model::{ChampionId, ItemId};
+use core_model::{ChampionId, GameRef, ItemId, PlayerId};
 use itemization::{damage_profile, Bucket, BuildPlan, ItemModel, ItemPick, ItemReason, PlanNote};
 use serde::Serialize;
 
@@ -209,6 +210,7 @@ pub fn build_view(
     role: core_model::Role,
     enemy: &[ChampionId],
     lane_opponent: Option<&ChampionId>,
+    games: &[ScoutGame],
 ) -> BuildsView {
     let profile = profile_bar(enemy);
     let mut view = BuildsView {
@@ -230,7 +232,7 @@ pub fn build_view(
         return view;
     };
     let plan = model.plan(me, role, enemy, lane_opponent);
-    fill(&mut view, &plan, champions);
+    fill(&mut view, &plan, champions, games);
     let current = damage_profile(enemy).bucket();
     view.comparison = typical_comps()
         .iter()
@@ -253,8 +255,9 @@ pub fn build_view(
     view
 }
 
-/// Copies a plan's items, pro example and notes into the view.
-pub fn fill(view: &mut BuildsView, plan: &BuildPlan, champions: &Champions) {
+/// Copies a plan's items, pro example and notes into the view. `games` names
+/// the pro example's player and match when its game is among them.
+pub fn fill(view: &mut BuildsView, plan: &BuildPlan, champions: &Champions, games: &[ScoutGame]) {
     view.boots = plan.boots.as_ref().map(|b| item_row(b, champions));
     view.core = plan.core.iter().map(|i| item_row(i, champions)).collect();
     view.situational = plan
@@ -266,8 +269,8 @@ pub fn fill(view: &mut BuildsView, plan: &BuildPlan, champions: &Champions) {
         .pro_example
         .as_ref()
         .map(|(game, player, items)| ProExampleView {
-            game: format!("Series {} · game {}", game.series_id, game.game_number),
-            player: player.0.clone(),
+            game: pro_game_label(games, game),
+            player: pro_player_name(games, game, player),
             items: items
                 .iter()
                 .map(|(t, i)| TimedItem {
@@ -278,6 +281,29 @@ pub fn fill(view: &mut BuildsView, plan: &BuildPlan, champions: &Champions) {
                 .collect(),
         });
     view.notes = plan.notes.iter().map(note).collect();
+}
+
+fn find_game<'a>(games: &'a [ScoutGame], game: &GameRef) -> Option<&'a ScoutGame> {
+    games.iter().find(|g| &g.record.game == game)
+}
+
+/// "Cloud9 Kia vs LYON · Game 2 · LCS - Split 1 2026, 2026-01-31", or the
+/// series id when the game isn't loaded.
+fn pro_game_label(games: &[ScoutGame], game: &GameRef) -> String {
+    match find_game(games, game) {
+        Some(g) => format!(
+            "{} vs {} · Game {} · {}, {}",
+            g.record.teams[0].1, g.record.teams[1].1, game.game_number, g.event, g.date
+        ),
+        None => format!("Series {} · game {}", game.series_id, game.game_number),
+    }
+}
+
+/// The player's in-game name, or their id when the game isn't loaded.
+fn pro_player_name(games: &[ScoutGame], game: &GameRef, player: &PlayerId) -> String {
+    find_game(games, game)
+        .and_then(|g| g.record.participants.iter().find(|p| &p.player == player))
+        .map_or_else(|| player.0.clone(), |p| p.name.clone())
 }
 
 #[cfg(test)]
@@ -366,6 +392,7 @@ mod tests {
             core_model::Role::Top,
             &ids(&["Ahri"]),
             None,
+            &[],
         );
         assert!(v.model_missing);
         assert!(v.core.is_empty() && v.comparison.is_empty());
@@ -388,6 +415,7 @@ mod tests {
             core_model::Role::Top,
             &ids(&["Gragas", "Lillia", "Syndra"]),
             None,
+            &[],
         );
         assert!(!v.model_missing);
         assert_eq!(v.notes, vec!["No pro games with this champion yet."]);
@@ -428,10 +456,26 @@ mod tests {
             )),
             notes: vec![PlanNote::RoleFallback { role_sample: 4 }],
         };
-        let mut v = build_view(None, &c, &plan.champion, plan.role, &[], None);
-        fill(&mut v, &plan, &c);
-        let ex = v.pro_example.unwrap();
+        let mut v = build_view(None, &c, &plan.champion, plan.role, &[], None, &[]);
+        fill(&mut v, &plan, &c, &[]);
+        let ex = v.pro_example.clone().unwrap();
         assert_eq!(ex.game, "Series 2754338 · game 2");
+        assert_eq!(ex.player, "p1");
+
+        // With the game loaded: team names, event, date and the player's name.
+        let mut g =
+            crate::scout::tests::game(1, "LCS", "2026-01-31", "C9", "LYON", core_model::Side::Blue);
+        let mut plan = plan;
+        if let Some((game, player, _)) = plan.pro_example.as_mut() {
+            *game = g.record.game.clone();
+            *player = PlayerId("b1".into());
+        }
+        g.record.participants[0].name = "Thanatos".into();
+        g.record.participants[0].player = PlayerId("b1".into());
+        fill(&mut v, &plan, &c, &[g]);
+        let ex = v.pro_example.unwrap();
+        assert_eq!(ex.game, "Team C9 vs Team LYON · Game 1 · LCS, 2026-01-31");
+        assert_eq!(ex.player, "Thanatos");
         assert_eq!(ex.items[0].at, "15:05");
         assert_eq!(
             v.notes,

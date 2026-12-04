@@ -31,6 +31,7 @@ git worktree add ../Breaking-League-<lane> -b agent/<lane>-<topic> origin/main
 | GRID census | `cargo run --release -p grid-adapter --bin census` → `.cache/census.json` |
 | Golden fixtures | `python tools/fixtures/make_expected.py` → `.cache/fixtures/expected/` |
 | Data tests | `cargo test --workspace -- --ignored` (after the fixtures; `STL_DATA_DIR` if the clone isn't the sibling) |
+| Demo rehearsal (`docs/demo.md`) | `cargo test --release -p app --test demo_rehearsal -- --ignored --nocapture` (data + trained models) |
 | Pre-commit check | `scripts/check-no-data.sh` or `scripts/check-no-data.ps1` |
 
 Lanes that add a binary (e.g. Draft/Predict `train`) add a row here in the same PR.
