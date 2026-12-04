@@ -90,6 +90,20 @@ export const commands = {
 	 *  (`None` when the team has no games).
 	 */
 	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
+	/**  The Review screen's game picker: event → series → game. */
+	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
+	/**  Open a game: timeline bar with moment markers and the players. */
+	reviewMoments: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<ReviewGame>("review_moments", { game }, options),
+	/**
+	 *  The minimap at `t`: portraits, nearby events, and predicted/actual arrows for
+	 *  `focus` (a player id).
+	 */
+	reviewFrame: (game: GameRef, t: number, focus: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView>("review_frame", { game, t, focus }, options),
+	/**
+	 *  "Start lesson": the focus player's most important moments as lesson steps
+	 *  (question → reveal when a prediction model is loaded, tags only otherwise).
+	 */
+	lessonBuild: (game: GameRef, focus: string, options?: InvokeOptions) => __TAURI_INVOKE<Lesson>("lesson_build", { game, focus }, options),
 };
 
 /** Events */
@@ -101,6 +115,12 @@ export const events = {
 
 /* Types */
 export type ActionKind = "Ban" | "Pick";
+
+export type ActionOdds = {
+	action: MacroAction,
+	/**  Percent. */
+	pct: number,
+};
 
 /**
  *  `px = (sx·x + tx, sy·y + ty)`. Handed to the UI so it can place many points
@@ -233,6 +253,17 @@ export type DraftView = {
 	stub: boolean,
 };
 
+export type EventChoice = {
+	event: string,
+	series: SeriesChoice[],
+};
+
+export type EventMark = {
+	t: number,
+	label: string,
+	at: Vec2,
+};
+
 /**  Snapshot at game time `t` (a multiple of 60). */
 export type Frame = {
 	t: number,
@@ -240,6 +271,28 @@ export type Frame = {
 	/**  `[blue, red]`. */
 	team_gold: [number, number],
 	objectives: ObjectiveTimers,
+};
+
+export type FrameView = {
+	t: number,
+	clock: string,
+	portraits: Portrait[],
+	events: EventMark[],
+	/**  Predicted (dashed) and actual (solid) arrows for the focused player. */
+	arrows: MapArrow[],
+	/**  What pros did here, most likely first (top 3). */
+	predicted: ActionOdds[],
+	/**  "Played for the objective" — what the player did in the next minute. */
+	actual: string | null,
+	/**  Why there are no arrows, when there aren't. */
+	note: string | null,
+};
+
+export type GameChoice = {
+	game: GameRef,
+	/**  "Game 2" */
+	label: string,
+	winner: string | null,
 };
 
 export type GameEvent = ({ Kill: {
@@ -462,6 +515,20 @@ export type Moment = {
 	focus: PlayerId[],
 };
 
+export type MomentMarker = {
+	t: number,
+	clock: string,
+	window: [number, number],
+	/**  What happened, e.g. "Dragon (Ocean) · Red". */
+	title: string,
+	/**  Position on the timeline bar, 0–100. */
+	left: number | null,
+	/**  Highest tag severity (0 without tags). */
+	severity: number,
+	tags: TagView[],
+	focus: string[],
+};
+
 /**
  *  A rectangle as fractions (0–1) of the video frame, so a minimap rect drawn once
  *  stays put when the window is resized. Saved with the sync.
@@ -554,6 +621,14 @@ export type Playability = { kind: "Supported" } |
 { kind: "Warn"; message: string } | 
 /**  Don't try: it won't play. */
 { kind: "NeedsRemux"; message: string } | { kind: "Unsupported"; message: string };
+
+export type PlayerChip = {
+	player: string,
+	name: string,
+	champion: string,
+	side: Side,
+	role: Role | null,
+};
 
 export type PlayerFrame = {
 	player: PlayerId,
@@ -674,6 +749,22 @@ export type Reveal = {
 	portraits: Portrait[],
 };
 
+export type ReviewGame = {
+	game: GameRef,
+	title: string,
+	duration: number,
+	players: PlayerChip[],
+	moments: MomentMarker[],
+};
+
+/**  What the Review screen needs before a game is chosen. */
+export type ReviewIndex = {
+	status: GamesStatus,
+	events: EventChoice[],
+	/**  Cached Data Dragon `map11.png` (a file path for `convertFileSrc`), once downloaded. */
+	minimap: string | null,
+};
+
 /**  Lane role. GRID never fills it; the Data agent infers it. */
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
 
@@ -735,6 +826,14 @@ export type Segment = {
 	g_ref: number | null,
 	/**  Game seconds per video second (1 = real time, 0 = paused). */
 	slope: number | null,
+};
+
+export type SeriesChoice = {
+	series_id: string,
+	/**  "Cloud9 vs Team Liquid" */
+	title: string,
+	date: string,
+	games: GameChoice[],
 };
 
 /**  GRID series ID, e.g. `"2754338"` (same as in the file name). */
@@ -854,6 +953,16 @@ export type TagCard = {
 	code: string,
 	title: string,
 	detail: string,
+};
+
+export type TagView = {
+	code: string,
+	title: string,
+	detail: string,
+	side: Side,
+	/**  1 (minor) to 5 (major), from `lesson::severity`: colours the marker. */
+	severity: number,
+	players: string[],
 };
 
 export type TeamOption = {

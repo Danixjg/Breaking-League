@@ -3,6 +3,7 @@
 use crate::games::{grid_first_objectives, load_games, GameStore, GamesReady};
 use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
+use crate::review::LoadedGame;
 use crate::sandbox::Sandbox;
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
@@ -39,6 +40,8 @@ pub struct AppState {
     settings_file: PathBuf,
     live: Mutex<(LcuStatus, Option<LiveDraft>)>,
     games: GameStore,
+    /// The game open on the Review screen.
+    review: Mutex<Option<Arc<LoadedGame>>>,
 }
 
 impl AppState {
@@ -55,6 +58,7 @@ impl AppState {
             settings_file,
             live: Mutex::new((LcuStatus::not_running(), None)),
             games: GameStore::default(),
+            review: Mutex::new(None),
         }
     }
 
@@ -88,6 +92,26 @@ impl AppState {
     /// The pro games (loaded in the background; see [`load_games_in_background`]).
     pub fn games(&self) -> &GameStore {
         &self.games
+    }
+
+    /// The Review game `game`, loaded (timeline + moments) on first use.
+    pub fn review_game(&self, game: &core_model::GameRef) -> Result<Arc<LoadedGame>, String> {
+        let mut slot = self
+            .review
+            .lock()
+            .map_err(|_| "review lock poisoned".to_string())?;
+        if let Some(g) = slot.as_ref().filter(|g| &g.record.game == game) {
+            return Ok(Arc::clone(g));
+        }
+        let data_dir = self
+            .paths()?
+            .data_dir
+            .ok_or("No GRID data folder is set (see Settings).")?;
+        let loaded = Arc::new(crate::review::load_game(&self.games.games(), game, &|g| {
+            crate::review::grid_timeline(&data_dir, g)
+        })?);
+        *slot = Some(Arc::clone(&loaded));
+        Ok(loaded)
     }
 
     pub fn settings(&self) -> Settings {
