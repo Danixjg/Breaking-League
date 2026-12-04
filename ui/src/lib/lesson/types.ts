@@ -74,6 +74,8 @@ export interface Lesson {
 export type Phase = 'Ready' | 'Playing' | 'Question' | 'Reveal' | 'Finished'
 
 export interface LessonRun {
+  /** Which lesson this progress belongs to (Lesson::id in Rust). */
+  lesson_id: string
   step: number
   phase: Phase
   answers: (MacroAction | null)[]

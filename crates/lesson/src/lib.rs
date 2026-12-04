@@ -76,6 +76,18 @@ pub struct Lesson {
     pub steps: Vec<Step>,
 }
 
+impl Lesson {
+    /// Identifies the lesson a saved [`LessonRun`] belongs to: game, session, focus
+    /// player and each step's moment. Stable across builds of the same lesson.
+    pub fn id(&self) -> String {
+        let mut key = format!("{}:{}:{}", self.game.game_id, self.game.session, self.focus);
+        for s in &self.steps {
+            key.push_str(&format!(";{}-{}", s.play_from(), s.moment.t));
+        }
+        format!("{:016x}", fnv1a64(key.as_bytes()))
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Step {

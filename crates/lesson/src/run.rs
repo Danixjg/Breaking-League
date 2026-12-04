@@ -71,6 +71,8 @@ pub enum RunError {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LessonRun {
+    /// [`Lesson::id`] of the lesson this progress belongs to.
+    pub lesson_id: String,
     #[cfg_attr(feature = "specta", specta(type = u32))]
     pub step: usize,
     pub phase: Phase,
@@ -99,6 +101,7 @@ pub struct Score {
 impl LessonRun {
     pub fn new(lesson: &Lesson) -> Self {
         LessonRun {
+            lesson_id: lesson.id(),
             step: 0,
             phase: Phase::Ready,
             answers: vec![None; lesson.steps.len()],
@@ -135,7 +138,7 @@ impl LessonRun {
     }
 
     pub fn apply(&mut self, lesson: &Lesson, event: RunEvent) -> Result<Cue, RunError> {
-        if self.answers.len() != lesson.steps.len() {
+        if self.lesson_id != lesson.id() || self.answers.len() != lesson.steps.len() {
             return Err(RunError::LessonMismatch);
         }
         use Phase::*;

@@ -436,3 +436,26 @@ fn a_run_from_another_lesson_is_rejected() {
         Err(RunError::LessonMismatch)
     );
 }
+
+#[test]
+fn a_run_from_another_lesson_with_the_same_number_of_steps_is_rejected() {
+    let l = lesson();
+    let mut other_player = l.clone();
+    other_player.focus = pid("r1");
+    let mut other_moments = l.clone();
+    other_moments.steps[0].moment.t += 30;
+    for other in [other_player, other_moments] {
+        assert_eq!(other.steps.len(), l.steps.len());
+        let mut run = LessonRun::new(&other);
+        let before = run.clone();
+        assert_eq!(
+            run.apply(&l, RunEvent::Start),
+            Err(RunError::LessonMismatch)
+        );
+        assert_eq!(run, before);
+    }
+    // The run's own lesson still works after a JSON round trip.
+    let run = LessonRun::new(&l);
+    let mut back: LessonRun = serde_json::from_str(&serde_json::to_string(&run).unwrap()).unwrap();
+    assert!(back.apply(&l, RunEvent::Start).is_ok());
+}
