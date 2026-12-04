@@ -133,6 +133,12 @@ pub fn grid_timeline(data_dir: &std::path::Path, game: &GameRef) -> Result<Timel
         .map_err(|e| format!("Couldn't read this game's timeline: {e}"))
 }
 
+/// Events of the open game the user can pick as video sync anchors (game
+/// start, first blood, first tower, first dragon, pauses).
+pub fn sync_candidates(game: &LoadedGame) -> Vec<video::calibration::AnchorCandidate> {
+    video::calibration::candidates(&game.timeline)
+}
+
 // ---- Timeline and moments ----
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -551,6 +557,19 @@ mod tests {
         assert_eq!(err.as_deref(), Some("That game isn't in the loaded data."));
         let err = load_game(&games, &g.record.game, &|_| Err("no timeline".into())).err();
         assert_eq!(err.as_deref(), Some("no timeline"));
+    }
+
+    #[test]
+    fn sync_candidates_come_from_the_open_games_timeline() {
+        let g = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
+        let loaded = load_game(std::slice::from_ref(&g), &g.record.game, &|_| {
+            Ok(timeline(&g))
+        })
+        .unwrap();
+        let c = sync_candidates(&loaded);
+        // Game start, then the first blood at 9:50 from the synthetic timeline.
+        assert_eq!(c[0].game_t, 0);
+        assert!(c.iter().any(|c| c.game_t == 590), "{c:?}");
     }
 
     #[test]
