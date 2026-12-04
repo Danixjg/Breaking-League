@@ -21,6 +21,15 @@ const CHAMPION_ALIASES: &[(&str, &str)] = &[
     ("wukong", "MonkeyKing"),
 ];
 
+/// Item names GRID reports that Data Dragon has since renamed: GRID name → current name.
+const ITEM_ALIASES: &[(&str, &str)] = &[
+    ("Luden's Companion", "Luden's Echo"),
+    (
+        "Unleashed Teleport",
+        "Unleashed Teleport (Top Lane Quest Reward)",
+    ),
+];
+
 #[derive(Debug, thiserror::Error)]
 pub enum ChampionsError {
     #[error("could not parse Data Dragon {file}: {source}")]
@@ -245,6 +254,11 @@ impl Champions {
             {
                 slot.insert(i);
                 canonical[i] = true;
+            }
+        }
+        for (alias, name) in ITEM_ALIASES {
+            if let Some(&i) = item_by_name.get(&normalise(name)) {
+                item_by_name.entry(normalise(alias)).or_insert(i);
             }
         }
 
