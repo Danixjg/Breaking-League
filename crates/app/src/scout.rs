@@ -294,7 +294,7 @@ pub fn scout_view(
         })
         .collect();
     let objectives_note = (with_timeline == 0 && n > 0).then(|| {
-        "First-objective timings need game timelines, which the data source doesn't provide yet."
+        "First-objective timings need game timelines: still loading, or not provided by the data source yet."
             .to_string()
     });
 

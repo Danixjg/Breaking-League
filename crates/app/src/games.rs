@@ -3,7 +3,7 @@
 //! (reading every feed takes a while) and reloaded when the data path changes.
 
 use crate::scout::{first_objectives, ScoutGame};
-use core_model::MatchSource;
+use core_model::{GameRef, MatchSource, Timeline};
 use grid_adapter::{GridSource, SeriesEntry};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -120,6 +120,17 @@ impl GameStore {
         i.status = Some(status.clone());
         Some(status)
     }
+
+    /// Replace the games of load `generation` (e.g. with timings added) unless a
+    /// newer load started since. Returns the (unchanged) status when stored.
+    pub fn update(&self, generation: u64, games: Vec<ScoutGame>) -> Option<GamesStatus> {
+        let mut i = self.inner.lock().ok()?;
+        if i.generation != generation {
+            return None;
+        }
+        i.games = Arc::new(games);
+        i.status.clone()
+    }
 }
 
 /// `YYYY-MM-DD` from the series' scheduled start (ISO 8601 in `series.csv`).
@@ -136,32 +147,52 @@ fn scout_game(entry: &SeriesEntry, record: core_model::GameRecord) -> ScoutGame 
     }
 }
 
-/// Read every series (skipping, and reporting, the ones that fail). Timelines are
-/// used for first-objective timings once the data source provides them.
+/// Read every series (skipping, and reporting, the ones that fail). Records
+/// only: timelines are read afterwards by [`with_first_objectives`].
 pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), String> {
     let source = GridSource::new(data_dir).map_err(|e| e.to_string())?;
     let mut games = Vec::new();
     let mut errors = Vec::new();
-    let mut timelines = true;
     for entry in &source.index().entries {
         match source.series(&entry.series_id) {
-            Ok(series) => {
-                for record in series.into_games() {
-                    let mut g = scout_game(entry, record);
-                    if timelines && g.record.game.valid {
-                        match source.timeline(&g.record.game) {
-                            Ok(tl) => g.firsts = Some(first_objectives(&tl, &g.record)),
-                            // Not provided yet (or unreadable): stop asking.
-                            Err(_) => timelines = false,
-                        }
-                    }
-                    games.push(g);
-                }
-            }
+            Ok(series) => games.extend(series.into_games().map(|r| scout_game(entry, r))),
             Err(e) => errors.push(format!("{}: {e}", entry.series_id.0)),
         }
     }
     Ok((games, errors))
+}
+
+/// The games with their first-objective timings, from each valid game's
+/// timeline. If the very first timeline can't be read the source doesn't
+/// provide them, and nothing more is read; later failures skip that game.
+/// Slow (a timeline re-reads its series feed): run it after the records are
+/// shown.
+pub fn with_first_objectives<E>(
+    mut games: Vec<ScoutGame>,
+    timeline: &dyn Fn(&GameRef) -> Result<Timeline, E>,
+) -> (Vec<ScoutGame>, bool) {
+    let mut first = true;
+    let mut any = false;
+    for g in games.iter_mut().filter(|g| g.record.game.valid) {
+        match timeline(&g.record.game) {
+            Ok(tl) => {
+                g.firsts = Some(first_objectives(&tl, &g.record));
+                any = true;
+            }
+            Err(_) if first => break,
+            Err(_) => {}
+        }
+        first = false;
+    }
+    (games, any)
+}
+
+/// First-objective timings for games loaded from `data_dir`.
+pub fn grid_first_objectives(data_dir: &Path, games: Vec<ScoutGame>) -> (Vec<ScoutGame>, bool) {
+    match GridSource::new(data_dir) {
+        Ok(source) => with_first_objectives(games, &|g| source.timeline(g)),
+        Err(_) => (games, false),
+    }
 }
 
 #[cfg(test)]
@@ -195,6 +226,62 @@ mod tests {
         assert_eq!((s.state, s.games), (GamesState::Ready, 1));
         assert!(s.message.unwrap().contains("s9: broken"));
         assert_eq!(store.games().len(), 1);
+    }
+
+    #[test]
+    fn first_objectives_are_added_from_timelines_and_skipped_without_them() {
+        let mut bad = game(9, "LCS", "2026-01-12", "C9", "TL", Side::Blue);
+        bad.record.game.valid = false;
+        let games = vec![
+            game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+            bad,
+            game(2, "LCS", "2026-01-11", "C9", "TL", Side::Blue),
+            game(3, "LCS", "2026-01-12", "C9", "TL", Side::Blue),
+        ];
+        let tl = |g: &GameRef| -> Result<Timeline, String> {
+            if g.game_id.0 == "g2" {
+                return Err("unknown game".into());
+            }
+            Ok(Timeline {
+                game: g.clone(),
+                frames: vec![],
+                events: vec![core_model::GameEvent::Objective {
+                    t: 300,
+                    kind: core_model::Objective::Tower,
+                    side: Side::Red,
+                    player: None,
+                    at: None,
+                }],
+            })
+        };
+        let (out, any) = with_first_objectives(games.clone(), &tl);
+        assert!(any);
+        let firsts: Vec<bool> = out.iter().map(|g| g.firsts.is_some()).collect();
+        assert_eq!(firsts, vec![true, false, false, true]);
+
+        // The source can't read timelines at all: stop after the first try.
+        let calls = std::cell::Cell::new(0);
+        let none = |_: &GameRef| -> Result<Timeline, String> {
+            calls.set(calls.get() + 1);
+            Err("not implemented".into())
+        };
+        let (out, any) = with_first_objectives(games, &none);
+        assert!(!any && out.iter().all(|g| g.firsts.is_none()));
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn updating_games_keeps_the_status_and_ignores_older_loads() {
+        let store = GameStore::default();
+        let g = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
+        let gen = store.begin(true);
+        store.finish(gen, Ok((vec![g.clone()], vec![])));
+        let mut timed = g.clone();
+        timed.firsts = Some(vec![]);
+        assert!(store.update(gen + 1, vec![]).is_none());
+        let s = store.update(gen, vec![timed]).unwrap();
+        assert_eq!((s.state, s.games), (GamesState::Ready, 1));
+        assert!(store.games()[0].firsts.is_some());
     }
 
     #[test]

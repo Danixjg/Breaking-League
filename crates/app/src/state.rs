@@ -1,6 +1,6 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
-use crate::games::{load_games, GameStore, GamesReady};
+use crate::games::{grid_first_objectives, load_games, GameStore, GamesReady};
 use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
 use crate::sandbox::Sandbox;
@@ -258,11 +258,22 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
         return;
     };
     std::thread::spawn(move || {
-        let result = load_games(&dir);
-        let state = app.state::<AppState>();
-        if let Some(status) = state.games().finish(generation, result) {
+        let notify = |status| {
             if let Err(e) = (GamesReady { status }).emit(&app) {
                 eprintln!("could not notify the UI: {e}");
+            }
+        };
+        let result = load_games(&dir);
+        let state = app.state::<AppState>();
+        let Some(status) = state.games().finish(generation, result) else {
+            return;
+        };
+        notify(status);
+        // Then first-objective timings, which read every timeline (slow).
+        let (games, any) = grid_first_objectives(&dir, state.games().games().to_vec());
+        if any {
+            if let Some(status) = state.games().update(generation, games) {
+                notify(status);
             }
         }
     });
