@@ -64,7 +64,7 @@ fn demo_rehearsal() {
         let Some(top) = v.suggestions.first() else {
             break;
         };
-        let side = v.suggestions_for.map(Into::into);
+        let side = v.suggestions_for;
         println!(
             "   {:?} {}: {}",
             v.suggestions_for.unwrap(),
