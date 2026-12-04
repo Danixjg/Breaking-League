@@ -17,8 +17,16 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # command line (specs/06-app.md). Process listing only.
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
+# Champ select updates over the client's WebSocket (WAMP subscribe only), TLS
+# by rustls (already used through ureq) accepting the self-signed certificate
+# of 127.0.0.1.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
 [dev-dependencies]
 champions.workspace = true
+# A self-signed certificate for the mock WebSocket server (tests only).
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [lints]
 workspace = true
