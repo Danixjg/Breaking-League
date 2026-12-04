@@ -83,10 +83,18 @@ export const commands = {
 	 *  `SheetsReady` fires when done).
 	 */
 	assetsDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("assets_download", undefined, options),
+	/**  The Scout screen's pickers: load status, teams (most games first), events. */
+	scoutIndex: (options?: InvokeOptions) => __TAURI_INVOKE<ScoutIndex>("scout_index", undefined, options),
+	/**
+	 *  One team's picks, bans and first objectives over the filtered games
+	 *  (`None` when the team has no games).
+	 */
+	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
 };
 
 /** Events */
 export const events = {
+	gamesReady: makeEvent<GamesReady, GamesReady>("games-ready"),
 	liveDraftChanged: makeEvent<LiveDraftChanged, LiveDraftChanged>("live-draft-changed"),
 	sheetsReady: makeEvent<SheetsReady, SheetsReady>("sheets-ready"),
 };
@@ -156,6 +164,16 @@ export type BuildsView = {
 export type ChampionChip = {
 	champion: string,
 	name: string,
+};
+
+export type ChampionCount = {
+	champion: string,
+	name: string,
+	count: number,
+	/**  Share of the team's games, in percent. */
+	share: number,
+	/**  Wins when picked (picks only). */
+	wins: number,
 };
 
 export type ChampionData = {
@@ -264,6 +282,22 @@ export type GameRef = {
 	session: number,
 	/**  GRID's `valid` flag at the end of the session. Skip invalid ones in stats and training. */
 	valid: boolean,
+};
+
+/**  Sent when a load of the games finishes (or fails); screens reload. */
+export type GamesReady = {
+	status: GamesStatus,
+};
+
+export type GamesState = 
+/**  No GRID data folder is set or found. */
+"NoData" | "Loading" | "Ready" | "Failed";
+
+export type GamesStatus = {
+	state: GamesState,
+	games: number,
+	/**  What went wrong, or how many series could not be read. */
+	message: string | null,
 };
 
 export type IconEntry = {
@@ -444,6 +478,15 @@ export type Objective =
 ({ Dragon: string }) & { Atakhan?: never } | "ElderDragon" | "Baron" | "RiftHerald" | "VoidGrub" | 
 /**  Atakhan variant, e.g. `"Ruinous"`, `"Voracious"`. */
 ({ Atakhan: string }) & { Dragon?: never } | "Scuttle" | "Tower" | "TurretPlate" | "Inhibitor" | "Nexus";
+
+export type ObjectiveRow = {
+	objective: string,
+	/**  Share of games where this team took it first, in percent. */
+	taken_first: number,
+	/**  Median time of the first one (either team), "8:15". */
+	median: string,
+	sample: number,
+};
 
 export type ObjectiveTimers = {
 	dragon_spawn_t: number | null,
@@ -651,6 +694,35 @@ export type Score = {
 	rewatch: number[],
 };
 
+export type ScoutFilter = {
+	event: string | null,
+	/**  Inclusive `YYYY-MM-DD` bounds. */
+	from: string | null,
+	to: string | null,
+};
+
+/**  What the Scout screen needs before a team is chosen. */
+export type ScoutIndex = {
+	status: GamesStatus,
+	teams: TeamOption[],
+	events: string[],
+};
+
+export type ScoutView = {
+	team: TeamOption,
+	games: number,
+	wins: number,
+	blue_games: number,
+	events: string[],
+	most_picked: ChampionCount[],
+	most_banned: ChampionCount[],
+	/**  Champions the opponents banned against this team. */
+	banned_against: ChampionCount[],
+	objectives: ObjectiveRow[],
+	/**  Shown when objective timings can't be computed yet. */
+	objectives_note: string | null,
+};
+
 /**
  *  One linear piece of the mapping, for evaluating `video → game` every frame in the
  *  UI without a round trip: `game = g_ref + (video - v_ref) * slope` for
@@ -782,6 +854,12 @@ export type TagCard = {
 	code: string,
 	title: string,
 	detail: string,
+};
+
+export type TeamOption = {
+	id: string,
+	name: string,
+	games: number,
 };
 
 export type TimedItem = {

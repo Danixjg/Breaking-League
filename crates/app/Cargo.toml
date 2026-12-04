@@ -27,6 +27,7 @@ tauri-plugin-dialog = "2"
 draft-engine = { path = "../draft-engine" }
 itemization = { path = "../itemization" }
 predict = { path = "../predict" }
+grid-adapter = { path = "../grid-adapter" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["protocol-asset"] }
