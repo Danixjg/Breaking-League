@@ -1,9 +1,10 @@
 //! `GridSource`: the GRID implementation of `core_model::MatchSource`.
 
-use crate::envelope::open_feed;
+use crate::envelope::{open_feed, FeedReader, ZstdLines};
 use crate::error::GridError;
 use crate::index::SeriesIndex;
 use crate::record::{read_series, SeriesData};
+use crate::timeline::{read_timeline, read_timelines};
 use champions::Champions;
 use core_model::{GameRecord, GameRef, MatchSource, SeriesId, Timeline};
 use std::path::{Path, PathBuf};
@@ -51,12 +52,26 @@ impl GridSource {
 
     /// Reads one series feed (all sessions).
     pub fn series(&self, id: &SeriesId) -> Result<SeriesData, GridError> {
+        read_series(&id.0, self.open(id)?, &self.champions)
+    }
+
+    /// Timelines of several games of one series, reading its feed once.
+    pub fn timelines(&self, games: &[GameRef]) -> Result<Vec<Timeline>, GridError> {
+        let Some(first) = games.first() else {
+            return Ok(Vec::new());
+        };
+        if let Some(g) = games.iter().find(|g| g.series_id != first.series_id) {
+            return Err(GridError::UnknownGame(g.game_id.0.clone()));
+        }
+        read_timelines(self.open(&first.series_id)?, games)
+    }
+
+    fn open(&self, id: &SeriesId) -> Result<FeedReader<ZstdLines>, GridError> {
         let entry = self
             .index
             .get(id)
             .ok_or_else(|| GridError::UnknownSeries(id.0.clone()))?;
-        let reader = open_feed(&entry.path(&self.data_dir))?;
-        read_series(&id.0, reader, &self.champions)
+        open_feed(&entry.path(&self.data_dir))
     }
 }
 
@@ -76,7 +91,8 @@ impl MatchSource for GridSource {
         }))
     }
 
-    fn timeline(&self, _game: &GameRef) -> Result<Timeline, GridError> {
-        Err(GridError::TimelineNotImplemented)
+    /// Reads the game's series feed and builds its timeline (see [`crate::timeline`]).
+    fn timeline(&self, game: &GameRef) -> Result<Timeline, GridError> {
+        read_timeline(self.open(&game.series_id)?, game)
     }
 }

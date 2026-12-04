@@ -32,6 +32,6 @@ pub enum GridError {
     UnknownSeries(String),
     #[error(transparent)]
     Champions(#[from] champions::ChampionsError),
-    #[error("timelines are not implemented yet (specs/02-data.md task 6)")]
-    TimelineNotImplemented,
+    #[error("game {0} is not in that feed session")]
+    UnknownGame(String),
 }
