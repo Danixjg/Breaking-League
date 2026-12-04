@@ -49,3 +49,13 @@ fn serialized_keys_are_stable() {
     let back: TagInfo = serde_json::from_value(json).unwrap();
     assert_eq!(back, tags::info(tags::CROSS_MAP_TRADE).unwrap());
 }
+
+#[test]
+fn descriptions_quote_the_default_thresholds() {
+    let about = |code| tags::info(code).unwrap().about;
+    // ISOLATED_DEATH needs `isolated_min_attackers` (2) enemies: a 1v1 is a lost duel.
+    assert!(about(tags::ISOLATED_DEATH).contains("two or more enemies"));
+    assert!(about(tags::ISOLATED_DEATH).contains("4,000"));
+    // CROSS_MAP_TRADE ignores two objectives in one place (`cross_map_min_distance`).
+    assert!(about(tags::CROSS_MAP_TRADE).contains("different place"));
+}

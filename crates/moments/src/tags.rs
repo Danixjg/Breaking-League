@@ -76,7 +76,7 @@ const CATALOG: [(&str, &str, Severity, &str); 7] = [
         CROSS_MAP_TRADE,
         "Cross-map trade",
         Severity::Neutral,
-        "Each team took a different objective within 30 s; the detail gives the gold value of both.",
+        "Each team took an objective in a different place within 30 s; the detail gives the gold value of both.",
     ),
     (
         THROW_AFTER_LEAD,
@@ -88,7 +88,7 @@ const CATALOG: [(&str, &str, Severity, &str); 7] = [
         ISOLATED_DEATH,
         "Isolated death",
         Severity::Mistake,
-        "A player died alone, more than 4,000 units from every living teammate.",
+        "A player was caught by two or more enemies and died alone, more than 4,000 units from every living teammate.",
     ),
     (
         LATE_ROTATION,
