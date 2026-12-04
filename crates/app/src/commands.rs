@@ -284,3 +284,101 @@ pub fn scout_team(
         &champions,
     ))
 }
+
+/// The Review screen's game picker: event → series → game.
+#[tauri::command]
+#[specta::specta]
+pub fn review_games(state: State<'_, AppState>) -> crate::review::ReviewIndex {
+    let state = &*state;
+    crate::review::ReviewIndex {
+        status: state.games().status(),
+        events: crate::review::game_tree(&state.games().games()),
+        minimap: minimap_file(state),
+    }
+}
+
+fn minimap_file(state: &AppState) -> Option<String> {
+    let champions = state.champions().ok()?;
+    let path = crate::ddragon::minimap_path(&champions, &state.cache_dir().ok()?);
+    path.is_file().then(|| path.to_string_lossy().into_owned())
+}
+
+/// Open a game: timeline bar with moment markers and the players.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn review_moments(
+    state: State<'_, AppState>,
+    game: core_model::GameRef,
+) -> Result<crate::review::ReviewGame, String> {
+    let g = state.review_game(&game)?;
+    Ok(crate::review::review_game(
+        &g.timeline,
+        &g.record,
+        &g.moments,
+    ))
+}
+
+/// The minimap at `t`: portraits, nearby events, and predicted/actual arrows for
+/// `focus` (a player id).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn review_frame(
+    state: State<'_, AppState>,
+    game: core_model::GameRef,
+    t: u32,
+    focus: Option<String>,
+) -> Result<crate::review::FrameView, String> {
+    let g = state.review_game(&game)?;
+    let models = state.models()?;
+    let focus = focus.map(core_model::PlayerId);
+    let view = match &models.predictor {
+        Some(p) => crate::review::frame_view(
+            &g.timeline,
+            &g.record,
+            t,
+            focus.as_ref(),
+            &crate::review::ModelPredictions(p),
+        ),
+        None => crate::review::frame_view(
+            &g.timeline,
+            &g.record,
+            t,
+            focus.as_ref(),
+            &lesson::NoPredictions,
+        ),
+    };
+    Ok(view)
+}
+
+/// "Start lesson": the focus player's most important moments as lesson steps
+/// (question → reveal when a prediction model is loaded, tags only otherwise).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn lesson_build(
+    state: State<'_, AppState>,
+    game: core_model::GameRef,
+    focus: String,
+) -> Result<lesson::Lesson, String> {
+    let g = state.review_game(&game)?;
+    let models = state.models()?;
+    let focus = core_model::PlayerId(focus);
+    let max = lesson::DEFAULT_MAX_STEPS;
+    Ok(match &models.predictor {
+        Some(p) => lesson::build_lesson(
+            &g.moments,
+            &crate::review::ModelPredictions(p),
+            &g.timeline,
+            &g.record,
+            &focus,
+            max,
+        ),
+        None => lesson::build_lesson(
+            &g.moments,
+            &lesson::NoPredictions,
+            &g.timeline,
+            &g.record,
+            &focus,
+            max,
+        ),
+    })
+}

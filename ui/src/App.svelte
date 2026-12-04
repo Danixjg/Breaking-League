@@ -7,6 +7,7 @@
   import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
+  import Review from './screens/Review.svelte'
   import Scout from './screens/Scout.svelte'
   import Settings from './screens/Settings.svelte'
 
@@ -57,6 +58,8 @@
       <Draft />
     {:else if nav.current.screen === 'builds'}
       {#key nav.current.params.champion}<Builds />{/key}
+    {:else if nav.current.screen === 'review'}
+      <Review />
     {:else if nav.current.screen === 'scout'}
       <Scout />
     {:else if nav.current.screen === 'settings'}
