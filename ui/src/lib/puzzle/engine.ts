@@ -1,0 +1,154 @@
+// Macro puzzles, chess-puzzle style: the player drags a champion on the
+// Summoner's Rift minimap. A wrong drop puts the piece back where it was; a
+// right one keeps it there, and the other champions answer, until the last step.
+// Pure functions: the screen holds a `Run` and replaces it after every drop.
+
+/** Map units, as GRID and the rest of the app use them (blue fountain bottom-left). */
+export interface Vec2 {
+  x: number
+  y: number
+}
+
+export type Side = 'Blue' | 'Red'
+export type RoleTag = 'TOP' | 'JGL' | 'MID' | 'BOT' | 'SUP'
+
+export interface Piece {
+  id: string
+  /** Data Dragon champion id, for <Icon>. */
+  champion: string
+  /** Display name. */
+  name: string
+  role: RoleTag
+  side: Side
+  at: Vec2
+}
+
+/** A circle on the map. */
+export interface Zone {
+  at: Vec2
+  r: number
+}
+
+/** A tempting wrong answer, with the short reason it fails. */
+export interface WrongZone extends Zone {
+  reason: string
+}
+
+export interface Step {
+  /** The piece the player moves. */
+  piece: string
+  /** A few words: "Vi: get vision on dragon". */
+  prompt: string
+  /** Dropping inside this circle is correct; the piece snaps to its centre. */
+  target: Zone
+  /** Checked in order after the target. */
+  wrong: WrongZone[]
+  /** Reason for a drop outside every zone. */
+  miss: string
+  /** Where the other champions go after a correct move. */
+  then: Record<string, Vec2>
+  /** A ward placed by the correct move. */
+  ward?: Vec2
+}
+
+export interface Puzzle {
+  id: string
+  title: string
+  rating: number
+  toMove: Side
+  clock: string
+  /** "Dragon in 0:45". */
+  objective: string
+  /** The piece the player is ("You"). */
+  you: string
+  pieces: Piece[]
+  /** Enemies out of vision at the start, and where they were last seen. */
+  lastSeen: Record<string, Vec2>
+  steps: Step[]
+  /** One line shown once solved. */
+  solution: string
+}
+
+export interface Run {
+  /** Index of the step to play. */
+  step: number
+  at: Record<string, Vec2>
+  wards: Vec2[]
+  mistakes: number
+  solved: boolean
+  /** Where the side to move last saw each enemy (drawn as a ghost while hidden). */
+  seen: Record<string, Vec2>
+}
+
+export type Outcome =
+  | { kind: 'correct'; run: Run }
+  | { kind: 'wrong'; reason: string; run: Run }
+  | { kind: 'ignored'; run: Run }
+
+/** How far a champion and a ward see, in map units. */
+export const CHAMPION_SIGHT = 1350
+export const WARD_SIGHT = 1100
+
+const inside = (p: Vec2, z: Zone) => Math.hypot(p.x - z.at.x, p.y - z.at.y) <= z.r
+
+export function start(p: Puzzle): Run {
+  return {
+    step: 0,
+    at: Object.fromEntries(p.pieces.map((pc) => [pc.id, { ...pc.at }])),
+    wards: [],
+    mistakes: 0,
+    solved: false,
+    seen: Object.fromEntries(Object.entries(p.lastSeen).map(([id, v]) => [id, { ...v }])),
+  }
+}
+
+/** The player dropped `piece` at `at` (map units). */
+export function drop(p: Puzzle, run: Run, piece: string, at: Vec2): Outcome {
+  const step = p.steps[run.step]
+  if (run.solved || !step || piece !== step.piece) return { kind: 'ignored', run }
+  if (inside(at, step.target)) {
+    const next: Run = {
+      step: run.step + 1,
+      at: { ...run.at, ...step.then, [piece]: { ...step.target.at } },
+      wards: step.ward ? [...run.wards, { ...step.ward }] : run.wards,
+      mistakes: run.mistakes,
+      solved: run.step + 1 >= p.steps.length,
+      seen: { ...run.seen },
+    }
+    for (const id of visibleEnemies(p, next)) next.seen[id] = { ...next.at[id] }
+    return { kind: 'correct', run: next }
+  }
+  const reason = step.wrong.find((w) => inside(at, w))?.reason ?? step.miss
+  return { kind: 'wrong', reason, run: { ...run, mistakes: run.mistakes + 1 } }
+}
+
+/** Ids of the enemy champions the side to move can see. */
+export function visibleEnemies(p: Puzzle, run: Run): string[] {
+  const eyes: Zone[] = [
+    ...p.pieces.filter((pc) => pc.side === p.toMove).map((pc) => ({ at: run.at[pc.id], r: CHAMPION_SIGHT })),
+    ...run.wards.map((w) => ({ at: w, r: WARD_SIGHT })),
+  ]
+  return p.pieces.filter((pc) => pc.side !== p.toMove && eyes.some((e) => inside(run.at[pc.id], e))).map((pc) => pc.id)
+}
+
+/** The map area the minimap image covers (same bounds as the Review screen). */
+export const MAP = { minX: 0, minY: -300, maxX: 15000, maxY: 14700 }
+
+/** Map units → pixels on a square minimap of `size` px (y grows downwards). */
+export function toPx(v: Vec2, size: number): Vec2 {
+  return {
+    x: ((v.x - MAP.minX) / (MAP.maxX - MAP.minX)) * size,
+    y: ((MAP.maxY - v.y) / (MAP.maxY - MAP.minY)) * size,
+  }
+}
+
+/** Pixels on the minimap → map units. */
+export function fromPx(v: Vec2, size: number): Vec2 {
+  return {
+    x: MAP.minX + (v.x / size) * (MAP.maxX - MAP.minX),
+    y: MAP.maxY - (v.y / size) * (MAP.maxY - MAP.minY),
+  }
+}
+
+/** A map distance in pixels on a `size` px minimap. */
+export const lenPx = (units: number, size: number) => (units / (MAP.maxX - MAP.minX)) * size
