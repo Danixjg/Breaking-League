@@ -20,6 +20,7 @@ pub mod paths;
 pub mod review;
 pub mod sandbox;
 pub mod scout;
+pub mod scout_macro;
 pub mod settings;
 mod state;
 #[cfg(test)]
