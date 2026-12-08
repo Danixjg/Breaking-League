@@ -90,6 +90,11 @@ export const commands = {
 	 *  (`None` when the team has no games).
 	 */
 	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
+	/**
+	 *  "What would {team} do?" puzzles from the team's newest `games` games
+	 *  (at most 20), for the Puzzles screen (specs/09-opponent-puzzles.md).
+	 */
+	scoutPuzzles: (team: string, games: number, options?: InvokeOptions) => __TAURI_INVOKE<Puzzle[]>("scout_puzzles", { team, games }, options),
 	/**  The Review screen's game picker: event → series → game. */
 	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
 	/**  Open a game: timeline bar with moment markers and the players. */
@@ -733,6 +738,55 @@ export type ProfileBar = {
 	bucket: string,
 	/**  Extra traits: "Healing-heavy", "Crit carry", "2 tanks". */
 	traits: string[],
+};
+
+/**  Same JSON shape as `Puzzle` in `ui/src/lib/puzzle/engine.ts`. */
+export type Puzzle = {
+	id: string,
+	title: string,
+	rating: number,
+	toMove: Side,
+	clock: string,
+	objective: string,
+	you: string,
+	pieces: PuzzlePiece[],
+	lastSeen: { [key in string]: Vec2 },
+	steps: PuzzleStep[],
+	solution: string,
+};
+
+/**  A circle on the map. */
+export type PuzzleCircle = {
+	at: Vec2,
+	r: number | null,
+};
+
+export type PuzzlePiece = {
+	/**  The player's id (unique in the game). */
+	id: string,
+	/**  Data Dragon champion id. */
+	champion: string,
+	name: string,
+	/**  `TOP`, `JGL`, `MID`, `BOT` or `SUP`. */
+	role: string,
+	side: Side,
+	at: Vec2,
+};
+
+export type PuzzleStep = {
+	piece: string,
+	prompt: string,
+	target: PuzzleCircle,
+	wrong: PuzzleWrong[],
+	miss: string,
+	/**  Where the other pieces go after a correct move. */
+	then: { [key in string]: Vec2 },
+};
+
+export type PuzzleWrong = {
+	at: Vec2,
+	r: number | null,
+	reason: string,
 };
 
 export type Question = {

@@ -16,6 +16,7 @@ pub mod library;
 pub mod live;
 pub mod metrics;
 pub mod models;
+pub mod opponent_puzzles;
 pub mod paths;
 pub mod review;
 pub mod sandbox;
@@ -95,6 +96,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::assets_download,
             commands::scout_index,
             commands::scout_team,
+            commands::scout_puzzles,
             commands::review_games,
             commands::review_moments,
             commands::review_frame,
