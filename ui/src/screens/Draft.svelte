@@ -1,5 +1,6 @@
 <!-- Draft: two team columns, suggestions with evidence, pick order. Sandbox mode lets
-     you click picks/bans, undo, reset, switch format and set players' roles/pools. -->
+     you click picks/bans, undo, reset, switch format, set players' roles/pools and draft
+     a best-of series with Fearless locks. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { commands, events, type DraftFormat, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
@@ -8,6 +9,7 @@
   import ChampionGrid from './draft/ChampionGrid.svelte'
   import BuildSoFar from './draft/BuildSoFar.svelte'
   import PickOrder from './draft/PickOrder.svelte'
+  import SeriesBar from './draft/SeriesBar.svelte'
   import Players from './draft/Players.svelte'
   import Suggestions from './draft/Suggestions.svelte'
   import TeamColumn from './draft/TeamColumn.svelte'
@@ -52,13 +54,22 @@
   const rankedBans = $derived(view?.format === 'RankedSolo' && view.turn?.kind === 'Ban')
   const shown = $derived(mode === 'live' ? liveView : view)
   const sandbox = $derived(mode === 'sandbox')
-  const taken = $derived(shown ? takenChampions(shown.blue, shown.red) : new Set<string>())
+  const taken = $derived(shown ? takenChampions(shown.blue, shown.red, shown.series) : new Set<string>())
 
   function add(champion: string) {
     run(commands.draftApply(champion, rankedBans ? banSide : null))
   }
   function reset(format: DraftFormat, side: Side) {
     run(commands.draftReset(format, side))
+  }
+  function startSeries(bestOf: number, fearless: boolean) {
+    run(commands.draftSeriesStart(bestOf, fearless))
+  }
+  function nextGame(weWon: boolean | null) {
+    if (view) run(commands.draftSeriesNext(weWon, view.our_side))
+  }
+  function endSeries() {
+    run(commands.draftSeriesEnd())
   }
   async function setPlayer(slot: number, role: Role, pool: string[] | null) {
     await run(commands.draftSetPlayer(slot, role, pool))
@@ -97,6 +108,10 @@
 
   {#if mode === 'live'}
     <p class="banner {banner.tone}" role="status">{banner.text}</p>
+  {/if}
+
+  {#if view && sandbox}
+    <SeriesBar series={view.series} onstart={startSeries} onnext={nextGame} onend={endSeries} />
   {/if}
 
   {#if shown}

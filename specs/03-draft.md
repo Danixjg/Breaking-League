@@ -6,7 +6,15 @@
 ## Draft formats (both must work)
 - `RankedSolo` (default, for everyday players): 10 bans in the ban phase (5 per team, revealed together), then picks **B1, R1 R2, B2 B3, R3 R4, B4 B5, R5**. Roles are assigned before champ select; each player has a fixed pick slot. Teammates can **trade** champions after picks if both own them.
 - `Tournament` (pro): bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R.
-- A `locked: HashSet<ChampionId>` input is empty by default. (It makes Fearless a later config, not a feature. Don't build Fearless UI.)
+- A `locked: HashSet<ChampionId>` input is empty by default. Champions in it can't be banned or picked by either team. A `Series` fills it for Fearless (below).
+
+## Series and Fearless
+`Series { format, best_of, fearless, games }` (`src/series.rs`) is plain data like `DraftState`: the App's sandbox keeps one and asks it for each game's starting state.
+- `best_of` is 1, 3 or 5. The series is over when a team has won the majority of games (results are optional) or every game was played.
+- `Fearless::Hard` (the 2025–26 pro rule): every champion **picked** in an earlier game is in the next game's `locked`, for both teams. Bans don't carry over. `Fearless::Off`: every game starts empty.
+- `next_game(our_side)` → the next game's empty `DraftState` with `locked` filled. `finish_game(&draft, we_won)` records a complete draft of the series' format. `reopen_last_game()` takes the last game back (the sandbox's undo on an empty game).
+- `used()` lists the champions played so far with their game and whether we picked them, for the UI.
+- Suggestions need nothing new: `suggest_bans`/`suggest_picks` already skip `locked`. The model still trains on game 1 only, so Fearless doesn't skew its statistics.
 
 ## API
 ```rust

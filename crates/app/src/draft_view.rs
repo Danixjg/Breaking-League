@@ -103,6 +103,36 @@ pub struct DraftView {
     pub complete: bool,
     /// No trained draft model is loaded: suggestions carry no statistics.
     pub stub: bool,
+    /// The sandbox series this draft belongs to (`None` outside a series and in Live mode).
+    pub series: Option<SeriesView>,
+}
+
+/// A best-of series in the sandbox, with its Fearless locks.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct SeriesView {
+    /// 1-based number of the game being drafted.
+    pub game: u8,
+    pub best_of: u8,
+    pub fearless: bool,
+    pub wins: u8,
+    pub losses: u8,
+    /// Champions nobody can pick this game, in game and draft order.
+    pub locked: Vec<LockedView>,
+    /// The draft is complete and the series isn't decided: "Next game" works.
+    pub can_next: bool,
+    /// A team has won the majority, or every game was played.
+    pub over: bool,
+}
+
+/// A champion locked by Fearless.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct LockedView {
+    pub champion: String,
+    pub name: String,
+    /// The game it was played in (1-based).
+    pub game: u8,
+    /// Played by our team (else by the opponent).
+    pub ours: bool,
 }
 
 /// Our five players in pick order, roles Top → Support, open pools.
@@ -121,7 +151,7 @@ pub fn default_players() -> Vec<PlayerSlot> {
 /// What a skipped ban slot shows.
 pub const NO_BAN_NAME: &str = "No ban";
 
-fn name_of(champions: &Champions, id: &ChampionId) -> String {
+pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
     if lcu_client::is_unknown_champion(id) {
         return "Unknown champion".into();
     }
@@ -399,6 +429,7 @@ pub fn draft_view_at(
         can_undo: !s.actions.is_empty(),
         complete: progress.complete,
         stub,
+        series: None,
     }
 }
 

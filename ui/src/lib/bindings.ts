@@ -30,6 +30,18 @@ export const commands = {
 	draftReset: (format: DraftFormat, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { format, ourSide }, options),
 	/**  Set one of our players' role and champion pool (empty pool = anything). */
 	draftSetPlayer: (pickSlot: number, role: Role, pool: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_player", { pickSlot, role, pool }, options),
+	/**
+	 *  Start a best-of series (1, 3 or 5) from an empty game 1, in the current
+	 *  format and side. `fearless`: champions picked in earlier games are locked.
+	 */
+	draftSeriesStart: (bestOf: number, fearless: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, fearless }, options),
+	/**
+	 *  Finish the current game (with its result, if known) and start the next one
+	 *  on `our_side`.
+	 */
+	draftSeriesNext: (weWon: boolean | null, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon, ourSide }, options),
+	/**  Leave the series; the current draft stays, without locks. */
+	draftSeriesEnd: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_end", undefined, options),
 	/**  League client connection status (Live mode). */
 	lcuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<LcuStatus>("lcu_status", undefined, options),
 	/**
@@ -259,6 +271,8 @@ export type DraftView = {
 	complete: boolean,
 	/**  No trained draft model is loaded: suggestions carry no statistics. */
 	stub: boolean,
+	/**  The sandbox series this draft belongs to (`None` outside a series and in Live mode). */
+	series: SeriesView | null,
 };
 
 export type EventChoice = {
@@ -470,6 +484,16 @@ export type LibraryItem = {
  */
 export type LiveDraftChanged = {
 	status: LcuStatus,
+};
+
+/**  A champion locked by Fearless. */
+export type LockedView = {
+	champion: string,
+	name: string,
+	/**  The game it was played in (1-based). */
+	game: number,
+	/**  Played by our team (else by the opponent). */
+	ours: boolean,
 };
 
 /**  What a player does in the next 60 s. */
@@ -864,6 +888,22 @@ export type SeriesChoice = {
 
 /**  GRID series ID, e.g. `"2754338"` (same as in the file name). */
 export type SeriesId = string;
+
+/**  A best-of series in the sandbox, with its Fearless locks. */
+export type SeriesView = {
+	/**  1-based number of the game being drafted. */
+	game: number,
+	best_of: number,
+	fearless: boolean,
+	wins: number,
+	losses: number,
+	/**  Champions nobody can pick this game, in game and draft order. */
+	locked: LockedView[],
+	/**  The draft is complete and the series isn't decided: "Next game" works. */
+	can_next: boolean,
+	/**  A team has won the majority, or every game was played. */
+	over: boolean,
+};
 
 /**  What the user set on the Settings screen. Empty means "not set". */
 export type Settings = {
