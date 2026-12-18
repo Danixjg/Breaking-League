@@ -12,9 +12,11 @@ describe('scoutFilter', () => {
 })
 
 describe('winRate', () => {
-  it('is a rounded percentage, or blank with no games', () => {
+  it('distinguishes no known results from a zero win rate', () => {
     expect(winRate(2, 3)).toBe('67%')
-    expect(winRate(0, 0)).toBe('')
+    expect(winRate(0, 1)).toBe('0%')
+    expect(winRate(0, 0)).toBe('N/A')
+    expect(winRate(1, 2, 3)).toBe('50% of 2 known results')
   })
 })
 

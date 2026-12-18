@@ -1,30 +1,29 @@
 <!-- Settings: GRID data path, cache path, trained models and champion data. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { commands, events, type SettingsView } from '../lib/bindings'
+  import { commands, events } from '../lib/bindings'
+  import { settings } from '../lib/settingsStore.svelte'
 
-  let view = $state<SettingsView | null>(null)
+  const form = settings.form()
+  const view = $derived(form.view)
+  let saving = $state(false)
   let error = $state<string | null>(null)
   let saved = $state(false)
-  let dataDir = $state('')
-  let cacheDir = $state('')
   let downloading = $state(false)
 
-  function show(v: SettingsView) {
-    view = v
-    dataDir = v.saved.data_dir ?? ''
-    cacheDir = v.saved.cache_dir ?? ''
-    error = null
-  }
-
-  commands.settingsView().then(show).catch((e) => (error = String(e)))
+  form.load().catch((e) => (error = String(e)))
 
   async function save() {
+    saving = true
+    saved = false
+    error = null
     try {
-      show(await commands.settingsSave({ data_dir: dataDir || null, cache_dir: cacheDir || null }))
+      await form.save()
       saved = true
     } catch (e) {
       error = String(e)
+    } finally {
+      saving = false
     }
   }
 
@@ -39,7 +38,7 @@
   }
   const unlisten = events.sheetsReady.listen(() => {
     downloading = false
-    commands.settingsView().then(show).catch(() => {})
+    form.refreshAssets().catch((e) => { if (!view) error = String(e) })
   })
   onDestroy(() => void unlisten.then((f) => f()))
 </script>
@@ -53,18 +52,18 @@
       <h2>Paths</h2>
       <label>
         GRID data (STL_DATA_DIR)
-        <input bind:value={dataDir} placeholder={view.data_dir.path || 'Path to stl-hackathon-2026-grid-starter'} />
+        <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.dataDir} placeholder={view.data_dir.path || 'Path to stl-hackathon-2026-grid-starter'} />
       </label>
       <p class="hint" class:bad={!view.data_dir.ok}>
         {view.data_dir.path || 'Not set'} · {view.data_dir.explain}{#if view.data_dir.path && !view.data_dir.ok} · no lol/ folder here{/if}
       </p>
       <label>
         Cache (images, models)
-        <input bind:value={cacheDir} placeholder={view.cache_dir.path} />
+        <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.cacheDir} placeholder={view.cache_dir.path} />
       </label>
       <p class="hint">{view.cache_dir.path} · {view.cache_dir.explain}{#if !view.cache_dir.ok} · will be created{/if}</p>
       <div class="row">
-        <button onclick={save}>Save</button>
+        <button disabled={saving} onclick={save}>Save</button>
         {#if saved}<span class="muted small">Saved. Models reloaded from the cache.</span>{/if}
         <span class="muted small">Leave a field blank to use the default.</span>
       </div>
