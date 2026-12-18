@@ -95,7 +95,7 @@ Retraining writes the current numbers to `.cache/metrics/*.json`, and **Settings
 Read [`AGENTS.md`](AGENTS.md) before contributing. In short:
 
 - Write the failing test first. Library code uses `thiserror`, never `unwrap()` or `expect()`.
-- **Green** means `scripts/check.ps1` (or `scripts/check.sh`) passes on your branch merged with the latest `main`. Add `-Installer` when you touch `crates/app`, `ui/` or the Cargo files. There is no hosted CI.
+- **Green** means `scripts/check.ps1` (or `scripts/check.sh`) passes on your branch merged with the latest `main`. Add `-Installer` when you touch `crates/app`, `ui/` or the Cargo files. The GitHub Actions workflow checks PRs targeting `main` when Actions is enabled. GRID-dependent tests stay local.
 - Tests that need GRID data are `#[ignore]`. Run them with `cargo test --workspace -- --ignored`.
 - Rehearse the demo on real data with `cargo test --release -p app --test demo_rehearsal -- --ignored --nocapture`.
 
