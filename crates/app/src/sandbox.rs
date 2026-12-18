@@ -2,8 +2,6 @@
 //! player's role and pool. Plain data around `DraftState`; no engine state.
 
 use crate::draft_view::{default_players, name_of, LockedView, SeriesView};
-#[cfg(test)]
-use crate::draft_view::FearlessMode;
 use crate::engines::draft::{DraftState, Fearless, Series};
 use crate::vm::{DraftFormat, Role, Side};
 use champions::Champions;
@@ -221,6 +219,7 @@ impl Sandbox {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::draft_view::FearlessMode;
     use core_model::ActionKind;
 
     fn champs() -> Champions {
@@ -483,6 +482,9 @@ mod tests {
         finish_draft(&mut s, &c);
         let game1 = s.state.actions.clone();
         s.next_game(Some(false), Side::Blue).unwrap();
+        // The decided game is on screen, not an empty next one.
+        assert_eq!(s.state.actions, game1);
+        assert!(s.series_view(&c).unwrap().over);
         assert!(s.can_undo());
         assert!(s.undo());
         // The same draft, unrecorded: the result can be entered again.

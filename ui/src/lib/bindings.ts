@@ -37,7 +37,7 @@ export const commands = {
 	draftSeriesStart: (bestOf: number, fearless: FearlessMode, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, fearless }, options),
 	/**
 	 *  Finish the current game (with its result, if known) and start the next one
-	 *  on `our_side`.
+	 *  on `our_side`; if that game decided the series, its draft stays on screen.
 	 */
 	draftSeriesNext: (weWon: boolean | null, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon, ourSide }, options),
 	/**  Leave the series; the current draft stays, without locks. */
@@ -905,7 +905,10 @@ export type SeriesId = string;
 
 /**  A best-of series in the sandbox, with its Fearless locks. */
 export type SeriesView = {
-	/**  1-based number of the game being drafted. */
+	/**
+	 *  1-based number of the game on screen: the one being drafted, or the
+	 *  last game played once the series is over.
+	 */
 	game: number,
 	best_of: number,
 	fearless: FearlessMode,

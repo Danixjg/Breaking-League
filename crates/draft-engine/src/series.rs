@@ -48,8 +48,9 @@ pub struct UsedChampion {
     pub ours: bool,
 }
 
-/// Fields are private so every `Series`, built or deserialised, went through
-/// [`Series::new`]'s checks.
+/// Fields are private so every `Series`, built or deserialised, has a valid
+/// `best_of` ([`Series::new`]) and no game stored after it was decided. Stored
+/// drafts themselves (format, completeness) aren't re-checked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(try_from = "SeriesData")]
 pub struct Series {
@@ -73,7 +74,12 @@ impl TryFrom<SeriesData> for Series {
 
     fn try_from(d: SeriesData) -> Result<Self, SeriesError> {
         let mut s = Series::new(d.format, d.best_of, d.fearless)?;
-        s.games = d.games;
+        for game in d.games {
+            if s.is_over() {
+                return Err(SeriesError::Over);
+            }
+            s.games.push(game);
+        }
         Ok(s)
     }
 }

@@ -148,7 +148,7 @@ pub fn draft_series_start(
 }
 
 /// Finish the current game (with its result, if known) and start the next one
-/// on `our_side`.
+/// on `our_side`; if that game decided the series, its draft stays on screen.
 #[tauri::command]
 #[specta::specta]
 pub fn draft_series_next(

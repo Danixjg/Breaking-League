@@ -3,7 +3,8 @@
 //! lines, and the pick-order plan.
 
 use crate::engines::draft::{
-    is_skipped_ban, DraftModel, Fearless, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
+    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, PickPlan, PlayerSlot,
+    Turn,
 };
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
@@ -137,7 +138,8 @@ impl From<Fearless> for FearlessMode {
 /// A best-of series in the sandbox, with its Fearless locks.
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct SeriesView {
-    /// 1-based number of the game being drafted.
+    /// 1-based number of the game on screen: the one being drafted, or the
+    /// last game played once the series is over.
     pub game: u8,
     pub best_of: u8,
     pub fearless: FearlessMode,

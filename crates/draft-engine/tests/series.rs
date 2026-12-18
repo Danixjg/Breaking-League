@@ -238,3 +238,17 @@ fn a_saved_series_round_trips_and_a_bad_one_is_refused() {
     assert_ne!(bad, json);
     assert!(serde_json::from_str::<Series>(&bad).is_err());
 }
+
+#[test]
+fn a_saved_series_with_games_after_its_end_is_refused() {
+    let mut s = Series::new(DraftFormat::Tournament, 1, Fearless::Off).unwrap();
+    s.finish_game(&complete(s.next_game(Side::Blue), "g1-"), Some(true))
+        .unwrap();
+    let json = serde_json::to_string(&s).unwrap();
+    // Best of 1 with the same game stored twice: the series was over after one.
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let game = v["games"][0].clone();
+    let mut two = v.clone();
+    two["games"] = serde_json::Value::Array(vec![game.clone(), game]);
+    assert!(serde_json::from_value::<Series>(two).is_err());
+}
