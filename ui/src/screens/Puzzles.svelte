@@ -8,7 +8,7 @@
   import { onDestroy } from 'svelte'
   import { commands } from '../lib/bindings'
   import Board from '../lib/puzzle/Board.svelte'
-  import { drop, start, type Vec2, type Zone } from '../lib/puzzle/engine'
+  import { boundsFrom, drop, start, type Bounds, type Vec2, type Zone } from '../lib/puzzle/engine'
   import { PUZZLES } from '../lib/puzzle/puzzles'
 
   const puzzle = PUZZLES[0]
@@ -17,14 +17,20 @@
   let hint = $state<Zone | null>(null)
   let shake = $state<string | null>(null)
   let mapUrl = $state<string | null>(null)
+  let bounds = $state<Bounds | null>(null)
   let w = $state(0)
   let h = $state(0)
   const size = $derived(Math.max(280, Math.floor(Math.min(w, h))))
 
+  let boardError = $state<string | null>(null)
   commands
-    .reviewGames()
-    .then((i) => (mapUrl = i.minimap ? convertFileSrc(i.minimap) : null))
-    .catch(() => {})
+    .puzzleBoard()
+    .then((b) => {
+      mapUrl = b.minimap ? convertFileSrc(b.minimap) : null
+      bounds = boundsFrom(b.bounds)
+      if (!bounds) boardError = 'The map area for the board is unusable.'
+    })
+    .catch((e) => (boardError = String(e)))
 
   let timer: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(timer))
@@ -55,7 +61,11 @@
 
 <div class="puzzles">
   <div class="stage" bind:clientWidth={w} bind:clientHeight={h}>
-    <Board {puzzle} {run} {size} {mapUrl} {hint} {shake} ondrop={onDrop} />
+    {#if bounds}
+      <Board {puzzle} {run} {size} {bounds} {mapUrl} {hint} {shake} ondrop={onDrop} />
+    {:else if boardError}
+      <p class="muted" role="alert">{boardError}</p>
+    {/if}
   </div>
 
   <aside class="side panel">

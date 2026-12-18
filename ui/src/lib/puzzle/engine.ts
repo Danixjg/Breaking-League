@@ -131,24 +131,55 @@ export function visibleEnemies(p: Puzzle, run: Run): string[] {
   return p.pieces.filter((pc) => pc.side !== p.toMove && eyes.some((e) => inside(run.at[pc.id], e))).map((pc) => pc.id)
 }
 
-/** The map area the minimap image covers (same bounds as the Review screen). */
-export const MAP = { minX: 0, minY: -300, maxX: 15000, maxY: 14700 }
+/**
+ * The map area the minimap image covers, in map units. It comes from the backend
+ * (`puzzle_board`, i.e. `video::geometry::MapBounds::grid_seen`), the same bounds
+ * the Review screen's overlays use, so the app has one definition of them.
+ */
+export interface Bounds {
+  min: Vec2
+  max: Vec2
+}
+
+type MaybeVec2 = { x: number | null; y: number | null }
+
+/** `MapBounds` from the bindings (numbers may be null there), or null if unusable. */
+export function boundsFrom(b: { min: MaybeVec2; max: MaybeVec2 }): Bounds | null {
+  const { min, max } = b
+  if (min.x === null || min.y === null || max.x === null || max.y === null) return null
+  if (!(max.x > min.x && max.y > min.y)) return null
+  return { min: { x: min.x, y: min.y }, max: { x: max.x, y: max.y } }
+}
 
 /** Map units → pixels on a square minimap of `size` px (y grows downwards). */
-export function toPx(v: Vec2, size: number): Vec2 {
+export function toPx(v: Vec2, size: number, b: Bounds): Vec2 {
   return {
-    x: ((v.x - MAP.minX) / (MAP.maxX - MAP.minX)) * size,
-    y: ((MAP.maxY - v.y) / (MAP.maxY - MAP.minY)) * size,
+    x: ((v.x - b.min.x) / (b.max.x - b.min.x)) * size,
+    y: ((b.max.y - v.y) / (b.max.y - b.min.y)) * size,
   }
 }
 
 /** Pixels on the minimap → map units. */
-export function fromPx(v: Vec2, size: number): Vec2 {
+export function fromPx(v: Vec2, size: number, b: Bounds): Vec2 {
   return {
-    x: MAP.minX + (v.x / size) * (MAP.maxX - MAP.minX),
-    y: MAP.maxY - (v.y / size) * (MAP.maxY - MAP.minY),
+    x: b.min.x + (v.x / size) * (b.max.x - b.min.x),
+    y: b.max.y - (v.y / size) * (b.max.y - b.min.y),
   }
 }
 
 /** A map distance in pixels on a `size` px minimap. */
-export const lenPx = (units: number, size: number) => (units / (MAP.maxX - MAP.minX)) * size
+export const lenPx = (units: number, size: number, b: Bounds) => (units / (b.max.x - b.min.x)) * size
+
+/** How far one arrow key moves a piece, in map units. */
+export const NUDGE = 250
+
+/** Keyboard play: where an arrow key moves a piece (up is north), or null for other keys. */
+export function nudge(at: Vec2, key: string): Vec2 | null {
+  switch (key) {
+    case 'ArrowRight': return { x: at.x + NUDGE, y: at.y }
+    case 'ArrowLeft': return { x: at.x - NUDGE, y: at.y }
+    case 'ArrowUp': return { x: at.x, y: at.y + NUDGE }
+    case 'ArrowDown': return { x: at.x, y: at.y - NUDGE }
+    default: return null
+  }
+}

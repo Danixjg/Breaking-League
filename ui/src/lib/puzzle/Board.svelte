@@ -5,12 +5,14 @@
 -->
 <script lang="ts">
   import Icon from '../Icon.svelte'
-  import { CHAMPION_SIGHT, fromPx, lenPx, toPx, visibleEnemies, WARD_SIGHT, type Puzzle, type Run, type Vec2, type Zone } from './engine'
+  import { CHAMPION_SIGHT, fromPx, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Puzzle, type Run, type Vec2, type Zone } from './engine'
 
   interface Props {
     puzzle: Puzzle
     run: Run
     size: number
+    /** Map units the minimap covers (from the backend). */
+    bounds: Bounds
     mapUrl: string | null
     /** A faint ring on the answer, after the player asks for a hint. */
     hint?: Zone | null
@@ -19,7 +21,10 @@
     ondrop: (piece: string, at: Vec2) => void
   }
 
-  let { puzzle, run, size, mapUrl, hint = null, shake = null, ondrop }: Props = $props()
+  let { puzzle, run, size, bounds, mapUrl, hint = null, shake = null, ondrop }: Props = $props()
+  // Unique per board, so two boards never share a fog mask.
+  const uid = $props.id()
+  const maskId = `sight-${uid}`
 
   const PORTRAIT = $derived(Math.round(Math.max(30, Math.min(48, size / 15))))
   const toMove = $derived(run.solved ? null : (puzzle.steps[run.step]?.piece ?? null))
@@ -32,6 +37,8 @@
 
   let boardEl: HTMLDivElement
   let drag = $state<{ id: string; x: number; y: number } | null>(null)
+  // Keyboard play: arrows move the piece to move (in map units), Enter drops, Escape cancels.
+  let kb = $state<{ id: string; at: Vec2 } | null>(null)
 
   function local(e: PointerEvent): Vec2 {
     const r = boardEl.getBoundingClientRect()
@@ -49,13 +56,29 @@
   function up(e: PointerEvent) {
     if (!drag) return
     const { id } = drag
-    const at = fromPx(local(e), size)
+    const at = fromPx(local(e), size, bounds)
     drag = null
     ondrop(id, at)
   }
+  function key(e: KeyboardEvent, id: string) {
+    if (id !== toMove) return
+    const moved = nudge(kb?.id === id ? kb.at : run.at[id], e.key)
+    if (moved) {
+      kb = { id, at: moved }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (kb?.id === id) ondrop(id, kb.at)
+      kb = null
+    } else if (e.key === 'Escape') {
+      kb = null
+    } else {
+      return
+    }
+    e.preventDefault()
+  }
   function posOf(id: string): Vec2 {
     if (drag && drag.id === id) return { x: drag.x, y: drag.y }
-    return toPx(run.at[id], size)
+    if (kb && kb.id === id) return toPx(kb.at, size, bounds)
+    return toPx(run.at[id], size, bounds)
   }
 </script>
 
@@ -68,32 +91,32 @@
 
   <svg width={size} height={size} viewBox="0 0 {size} {size}" aria-hidden="true">
     <defs>
-      <mask id="sight">
+      <mask id={maskId}>
         <rect width={size} height={size} fill="white" />
         {#each allies as a (a.id)}
-          {@const c = toPx(run.at[a.id], size)}
-          <circle cx={c.x} cy={c.y} r={lenPx(CHAMPION_SIGHT, size)} fill="black" />
+          {@const c = toPx(run.at[a.id], size, bounds)}
+          <circle cx={c.x} cy={c.y} r={lenPx(CHAMPION_SIGHT, size, bounds)} fill="black" />
         {/each}
         {#each run.wards as w, i (i)}
-          {@const c = toPx(w, size)}
-          <circle cx={c.x} cy={c.y} r={lenPx(WARD_SIGHT, size)} fill="black" />
+          {@const c = toPx(w, size, bounds)}
+          <circle cx={c.x} cy={c.y} r={lenPx(WARD_SIGHT, size, bounds)} fill="black" />
         {/each}
       </mask>
     </defs>
-    <rect class="fog" width={size} height={size} mask="url(#sight)" />
+    <rect class="fog" width={size} height={size} mask="url(#{maskId})" />
     {#each run.wards as w, i (i)}
-      {@const c = toPx(w, size)}
-      <circle class="ward-sight" cx={c.x} cy={c.y} r={lenPx(WARD_SIGHT, size)} />
+      {@const c = toPx(w, size, bounds)}
+      <circle class="ward-sight" cx={c.x} cy={c.y} r={lenPx(WARD_SIGHT, size, bounds)} />
       <circle class="ward" cx={c.x} cy={c.y} r={Math.max(4, PORTRAIT / 7)} />
     {/each}
     {#if hint}
-      {@const c = toPx(hint.at, size)}
-      <circle class="hint" cx={c.x} cy={c.y} r={lenPx(hint.r, size)} />
+      {@const c = toPx(hint.at, size, bounds)}
+      <circle class="hint" cx={c.x} cy={c.y} r={lenPx(hint.r, size, bounds)} />
     {/if}
   </svg>
 
   {#each ghosts as { p, at } (p.id)}
-    {@const c = toPx(at, size)}
+    {@const c = toPx(at, size, bounds)}
     <div class="piece ghost" style:left="{c.x}px" style:top="{c.y}px" style:--s="{PORTRAIT}px" title="{p.name}, last seen here">
       <Icon kind="champion" name={p.champion} size={PORTRAIT} side={p.side} />
       <span class="q">?</span>
@@ -107,13 +130,16 @@
       class="piece"
       class:you={p.id === puzzle.you}
       class:movable={p.id === toMove}
-      class:dragging={drag?.id === p.id}
+      class:dragging={drag?.id === p.id || kb?.id === p.id}
       class:shake={shake === p.id}
       style:left="{c.x}px"
       style:top="{c.y}px"
       style:--s="{PORTRAIT}px"
       role={p.id === toMove ? 'button' : undefined}
-      aria-label={p.id === toMove ? `Drag ${p.name}` : `${p.name}, ${p.role}`}
+      tabindex={p.id === toMove ? 0 : -1}
+      aria-label={p.id === toMove ? `Drag ${p.name}, or move with the arrow keys and press Enter` : `${p.name}, ${p.role}`}
+      onkeydown={(e) => key(e, p.id)}
+      onblur={() => (kb = null)}
       onpointerdown={(e) => down(e, p.id)}
       onpointermove={move}
       onpointerup={up}
@@ -146,6 +172,7 @@
     content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--gold);
     animation: pulse 1.4s ease-in-out infinite;
   }
+  .piece.movable:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 4px; }
   .piece.dragging { cursor: grabbing; transition: none; z-index: 4; transform: scale(1.12); }
   .piece.ghost { opacity: 0.45; filter: grayscale(1); z-index: 0; }
   .q { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: calc(var(--s) * 0.5); color: #fff; text-shadow: 0 0 4px #000; }

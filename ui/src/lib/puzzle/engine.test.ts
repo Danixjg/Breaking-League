@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drop, fromPx, start, toPx, visibleEnemies, type Puzzle } from './engine'
+import { boundsFrom, drop, fromPx, lenPx, nudge, NUDGE, start, toPx, visibleEnemies, type Puzzle } from './engine'
 import { DRAGON_SETUP } from './puzzles'
 
 // A tiny puzzle: one blue piece, one red piece, two steps.
@@ -120,12 +120,38 @@ describe('last seen', () => {
 })
 
 describe('map pixels', () => {
+  // The backend's MapBounds::grid_seen(), as the puzzle_board command sends it.
+  const rift = { min: { x: 0, y: -300 }, max: { x: 15000, y: 14700 } }
+
   it('puts the blue fountain corner bottom-left and round-trips', () => {
-    expect(toPx({ x: 0, y: -300 }, 500)).toEqual({ x: 0, y: 500 })
-    expect(toPx({ x: 15000, y: 14700 }, 500)).toEqual({ x: 500, y: 0 })
-    const back = fromPx(toPx({ x: 9866, y: 4414 }, 640), 640)
+    expect(toPx({ x: 0, y: -300 }, 500, rift)).toEqual({ x: 0, y: 500 })
+    expect(toPx({ x: 15000, y: 14700 }, 500, rift)).toEqual({ x: 500, y: 0 })
+    const back = fromPx(toPx({ x: 9866, y: 4414 }, 640, rift), 640, rift)
     expect(back.x).toBeCloseTo(9866, 6)
     expect(back.y).toBeCloseTo(4414, 6)
+  })
+
+  it('follows the bounds it is given', () => {
+    const small = { min: { x: 0, y: 0 }, max: { x: 1000, y: 1000 } }
+    expect(toPx({ x: 500, y: 500 }, 100, small)).toEqual({ x: 50, y: 50 })
+    expect(lenPx(1000, 100, small)).toBe(100)
+  })
+
+  it('reads bounds from the bindings and refuses missing numbers', () => {
+    expect(boundsFrom(rift)).toEqual(rift)
+    expect(boundsFrom({ min: { x: 0, y: null }, max: { x: 1, y: 1 } })).toBeNull()
+    expect(boundsFrom({ min: { x: 5, y: 0 }, max: { x: 1, y: 1 } })).toBeNull()
+  })
+})
+
+describe('keyboard moves', () => {
+  it('arrows nudge in map directions, up is north', () => {
+    const at = { x: 1000, y: 1000 }
+    expect(nudge(at, 'ArrowRight')).toEqual({ x: 1000 + NUDGE, y: 1000 })
+    expect(nudge(at, 'ArrowLeft')).toEqual({ x: 1000 - NUDGE, y: 1000 })
+    expect(nudge(at, 'ArrowUp')).toEqual({ x: 1000, y: 1000 + NUDGE })
+    expect(nudge(at, 'ArrowDown')).toEqual({ x: 1000, y: 1000 - NUDGE })
+    expect(nudge(at, 'a')).toBeNull()
   })
 })
 

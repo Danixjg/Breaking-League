@@ -92,6 +92,8 @@ export const commands = {
 	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
 	/**  The Review screen's game picker: event → series → game. */
 	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
+	/**  The Puzzles screen's board: the minimap file and the map area it covers. */
+	puzzleBoard: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleBoard>("puzzle_board", undefined, options),
 	/**  Open a game: timeline bar with moment markers and the players. */
 	reviewMoments: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<ReviewGame>("review_moments", { game }, options),
 	/**
@@ -733,6 +735,13 @@ export type ProfileBar = {
 	bucket: string,
 	/**  Extra traits: "Healing-heavy", "Crit carry", "2 tanks". */
 	traits: string[],
+};
+
+export type PuzzleBoard = {
+	/**  The downloaded minimap (Data Dragon map11.png), once it's in the cache. */
+	minimap: string | null,
+	/**  Map units the minimap covers: the bounds the Review overlays use. */
+	bounds: MapBounds,
 };
 
 export type Question = {
