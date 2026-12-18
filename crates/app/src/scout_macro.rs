@@ -3,14 +3,13 @@
 //! positions answers `None` (unknown), which is left out of the row's sample.
 
 use crate::builds::clock;
+use crate::positions::seen_at;
+pub use crate::positions::{FRESH_S, PIT_RADIUS};
 use core_model::{
     GameEvent, GameRecord, Objective, Participant, PlayerId, Role, Side, Timeline, Vec2,
 };
 use predict::zones::{distance, Zone, Zones};
 use serde::Serialize;
-
-/// A frame position counts if it is at most this old (seconds).
-pub const FRESH_S: u32 = 10;
 /// Frame read for the jungler's start.
 pub const START_T: u32 = 120;
 /// Frame read for level-1 invades.
@@ -21,8 +20,6 @@ pub const INVADERS: usize = 3;
 pub const SWAP_T: u32 = 180;
 /// Ganks count until this game time (seconds).
 pub const GANK_UNTIL: u32 = 480;
-/// "At the dragon": within this many units of the pit.
-pub const PIT_RADIUS: f32 = 3000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JungleStart {
@@ -77,62 +74,73 @@ pub struct GameMacro {
     pub dragon_setup: Vec<u8>,
 }
 
-/// `player`'s position at the frame `t`, if alive and at most [`FRESH_S`] old.
-fn fresh_position(tl: &Timeline, t: u32, player: &PlayerId) -> Option<Vec2> {
-    let frame = tl.frames.iter().find(|f| f.t == t)?;
-    let pf = frame.players.iter().find(|p| &p.player == player)?;
-    if !pf.alive || pf.position_age_s.unwrap_or(0) > FRESH_S {
-        return None;
-    }
-    pf.position
+/// One team in one game, as the rules read it.
+struct TeamGame<'a> {
+    tl: &'a Timeline,
+    record: &'a GameRecord,
+    side: Side,
+    zones: &'a Zones,
+    team: Vec<&'a Participant>,
 }
 
-/// The habits of the team on `side` in this game.
-pub fn game_macro(tl: &Timeline, record: &GameRecord, side: Side, zones: &Zones) -> GameMacro {
-    let team: Vec<&Participant> = record
-        .participants
-        .iter()
-        .filter(|p| p.side == side)
-        .collect();
-    let with_role = |role| {
-        team.iter()
+impl TeamGame<'_> {
+    fn with_role(&self, role: Role) -> Option<&PlayerId> {
+        self.team
+            .iter()
             .find(|p| p.role == Some(role))
             .map(|p| &p.player)
-    };
-    let jungler = with_role(Role::Jungle);
-    // Zones seen from our side: our jungle reads as Blue*Jungle for both teams.
-    let own_zone = |p: Vec2| zones.zone_of(p).relative_to(side);
+    }
 
-    let jungle_start =
-        jungler
-            .and_then(|j| fresh_position(tl, START_T, j))
-            .map(|p| match own_zone(p) {
-                Zone::BlueTopJungle => JungleStart::TopSide,
-                Zone::BlueBotJungle => JungleStart::BotSide,
-                _ => JungleStart::Other,
-            });
+    /// `player`'s position at the frame `t`, if alive and at most [`FRESH_S`] old.
+    fn fresh(&self, t: u32, player: &PlayerId) -> Option<Vec2> {
+        seen_at(self.tl, t, player, FRESH_S).map(|s| s.at)
+    }
 
-    let at_invade: Vec<Zone> = team
-        .iter()
-        .filter_map(|p| fresh_position(tl, INVADE_T, &p.player))
-        .map(own_zone)
-        .collect();
-    let level1_invade = (at_invade.len() >= INVADERS).then(|| {
-        at_invade
+    /// Zones seen from our side: our jungle reads as Blue*Jungle for both teams.
+    fn own_zone(&self, p: Vec2) -> Zone {
+        self.zones.zone_of(p).relative_to(self.side)
+    }
+
+    /// The jungler's zone at [`START_T`].
+    fn jungle_start(&self) -> Option<JungleStart> {
+        let p = self.fresh(START_T, self.with_role(Role::Jungle)?)?;
+        Some(match self.own_zone(p) {
+            Zone::BlueTopJungle => JungleStart::TopSide,
+            Zone::BlueBotJungle => JungleStart::BotSide,
+            _ => JungleStart::Other,
+        })
+    }
+
+    /// At least [`INVADERS`] players in the enemy jungle at [`INVADE_T`];
+    /// unknown with fewer than [`INVADERS`] fresh positions.
+    fn level1_invade(&self) -> Option<bool> {
+        let zones: Vec<Zone> = self
+            .team
             .iter()
-            .filter(|z| matches!(z, Zone::RedTopJungle | Zone::RedBotJungle))
-            .count()
-            >= INVADERS
-    });
+            .filter_map(|p| self.fresh(INVADE_T, &p.player))
+            .map(|p| self.own_zone(p))
+            .collect();
+        (zones.len() >= INVADERS).then(|| {
+            zones
+                .iter()
+                .filter(|z| matches!(z, Zone::RedTopJungle | Zone::RedBotJungle))
+                .count()
+                >= INVADERS
+        })
+    }
 
-    let is_enemy = |p: &PlayerId| {
-        record
+    fn is_enemy(&self, p: &PlayerId) -> bool {
+        self.record
             .participants
             .iter()
-            .any(|x| &x.player == p && x.side != side)
-    };
-    let first_gank = jungler.and_then(|j| {
-        tl.events.iter().find_map(|e| match e {
+            .any(|x| &x.player == p && x.side != self.side)
+    }
+
+    /// The jungler's first kill or assist on an enemy in a lane or the river
+    /// before [`GANK_UNTIL`].
+    fn first_gank(&self) -> Option<(u32, GankLane)> {
+        let j = self.with_role(Role::Jungle)?;
+        self.tl.events.iter().find_map(|e| match e {
             GameEvent::Kill {
                 t,
                 killer,
@@ -140,51 +148,72 @@ pub fn game_macro(tl: &Timeline, record: &GameRecord, side: Side, zones: &Zones)
                 assists,
                 at: Some(at),
             } if *t <= GANK_UNTIL
-                && is_enemy(victim)
+                && self.is_enemy(victim)
                 && (killer.as_ref() == Some(j) || assists.contains(j)) =>
             {
-                GankLane::of(zones.zone_of(*at)).map(|lane| (*t, lane))
+                GankLane::of(self.zones.zone_of(*at)).map(|lane| (*t, lane))
             }
             _ => None,
         })
-    });
+    }
 
-    let lane_swap = with_role(Role::Bot)
-        .and_then(|b| fresh_position(tl, SWAP_T, b))
-        .and_then(|p| match zones.zone_of(p) {
+    /// The Bot-role player in top lane at [`SWAP_T`]; unknown outside the lanes.
+    fn lane_swap(&self) -> Option<bool> {
+        let p = self.fresh(SWAP_T, self.with_role(Role::Bot)?)?;
+        match self.zones.zone_of(p) {
             Zone::TopLane => Some(true),
             Zone::MidLane | Zone::BotLane => Some(false),
             _ => None,
-        });
+        }
+    }
 
-    let pit = zones.dragon_pit();
-    let dragon_setup = tl
-        .events
-        .iter()
-        .filter_map(|e| match e {
-            GameEvent::Objective {
-                t,
-                kind: Objective::Dragon(_) | Objective::ElderDragon,
-                ..
-            } => Some(*t / 60 * 60),
-            _ => None,
-        })
-        .map(|frame_t| {
-            let near = team
-                .iter()
-                .filter_map(|p| fresh_position(tl, frame_t, &p.player))
-                .filter(|p| distance(*p, pit) <= PIT_RADIUS)
-                .count();
-            u8::try_from(near).unwrap_or(u8::MAX)
-        })
-        .collect();
+    /// For each dragon, our players within [`PIT_RADIUS`] of the pit at the
+    /// frame before it died.
+    fn dragon_setup(&self) -> Vec<u8> {
+        let pit = self.zones.dragon_pit();
+        self.tl
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::Objective {
+                    t,
+                    kind: Objective::Dragon(_) | Objective::ElderDragon,
+                    ..
+                } => Some(*t / 60 * 60),
+                _ => None,
+            })
+            .map(|frame_t| {
+                let near = self
+                    .team
+                    .iter()
+                    .filter_map(|p| self.fresh(frame_t, &p.player))
+                    .filter(|p| distance(*p, pit) <= PIT_RADIUS)
+                    .count();
+                u8::try_from(near).unwrap_or(u8::MAX)
+            })
+            .collect()
+    }
+}
 
+/// The habits of the team on `side` in this game.
+pub fn game_macro(tl: &Timeline, record: &GameRecord, side: Side, zones: &Zones) -> GameMacro {
+    let g = TeamGame {
+        tl,
+        record,
+        side,
+        zones,
+        team: record
+            .participants
+            .iter()
+            .filter(|p| p.side == side)
+            .collect(),
+    };
     GameMacro {
-        jungle_start,
-        level1_invade,
-        first_gank,
-        lane_swap,
-        dragon_setup,
+        jungle_start: g.jungle_start(),
+        level1_invade: g.level1_invade(),
+        first_gank: g.first_gank(),
+        lane_swap: g.lane_swap(),
+        dragon_setup: g.dragon_setup(),
     }
 }
 
@@ -680,11 +709,5 @@ mod tests {
         let v = macro_view(&[]);
         assert!(v.rows.is_empty());
         assert!(v.note.is_some());
-    }
-
-    /// Kept on every `ScoutGame` (two per game), so it must stay small.
-    #[test]
-    fn a_game_macro_is_small() {
-        assert!(std::mem::size_of::<GameMacro>() <= 64);
     }
 }

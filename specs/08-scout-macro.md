@@ -1,8 +1,9 @@
 # 08 — Macro scouting (App agent, extends the Scout screen)
 
-**Status:** sketch. `crates/app/src/scout_macro.rs` holds the per-game rules,
-the aggregation and their tests. The Scout screen and the background load don't
-use it yet (see *Wiring*).
+**Status:** wired. `crates/app/src/scout_macro.rs` holds the per-game rules
+(one function each) and the aggregation; `crates/app/src/positions.rs` holds the
+frame-position helpers it shares with the opponent puzzles. The Scout screen
+shows a "Map habits" table (see *Wiring*).
 
 ## Goal
 Add a team's early-game map habits to the Scout screen, next to the draft and
@@ -55,7 +56,8 @@ first-objective pass (`games::with_first_objectives`), which already streams one
 series of timelines at a time, so peak memory doesn't change. The work is
 linear in events and frames.
 
-## Wiring (next PR, after review)
+## Wiring
+Steps 1–3 are done; step 4 is still to do.
 1. `ScoutGame` gains `macros: Option<[GameMacro; 2]>` (`[blue, red]`), set next
    to `firsts` in `games::with_first_objectives`.
 2. `ScoutView` gains `macro_rows: Vec<MacroRow>` and `macro_note: Option<String>`:

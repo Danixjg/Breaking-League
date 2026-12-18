@@ -17,6 +17,7 @@ pub mod live;
 pub mod metrics;
 pub mod models;
 pub mod paths;
+pub mod positions;
 pub mod review;
 pub mod sandbox;
 pub mod scout;

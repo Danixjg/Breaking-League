@@ -111,6 +111,20 @@
       {/if}
       {#if view.objectives_note}<p class="muted">{view.objectives_note}</p>{/if}
     </div>
+    <div class="panel">
+      <h2>Map habits</h2>
+      {#if view.macro_rows.length}
+        <table>
+          <thead><tr><th>Habit</th><th>Value</th><th>Sample</th></tr></thead>
+          <tbody>
+            {#each view.macro_rows as r (r.label)}
+              <tr><td>{r.label}</td><td>{r.value}</td><td>{r.sample}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+      {#if view.macro_note}<p class="muted">{view.macro_note}</p>{/if}
+    </div>
   {:else if index?.status.state === 'Ready' && team}
     <p class="muted">No games for this team with these filters.</p>
   {/if}

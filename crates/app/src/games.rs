@@ -3,8 +3,10 @@
 //! (reading every feed takes a while) and reloaded when the data path changes.
 
 use crate::scout::{first_objectives, ScoutGame};
-use core_model::{GameRef, Timeline};
+use crate::scout_macro::game_macro;
+use core_model::{GameRef, Side, Timeline};
 use grid_adapter::{GridSource, SeriesEntry};
+use predict::zones::{Bounds, Zones};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -144,6 +146,7 @@ fn scout_game(entry: &SeriesEntry, record: core_model::GameRecord) -> ScoutGame 
         event: entry.event.clone(),
         date: date_of(&entry.scheduled_start),
         firsts: None,
+        macros: None,
     }
 }
 
@@ -189,6 +192,7 @@ pub fn with_first_objectives<E>(
             _ => groups.push(vec![i]),
         }
     }
+    let zones = Zones::new(Bounds::SUMMONERS_RIFT);
     let mut any = false;
     for (n, group) in groups.iter().enumerate() {
         let refs: Vec<GameRef> = group
@@ -201,6 +205,10 @@ pub fn with_first_objectives<E>(
                     let g = &mut games[i];
                     if let Some(tl) = tls.iter().find(|tl| tl.game == g.record.game) {
                         g.firsts = Some(first_objectives(tl, &g.record));
+                        // Map habits (specs/08-scout-macro.md), [blue, red].
+                        let blue = game_macro(tl, &g.record, Side::Blue, &zones);
+                        let red = game_macro(tl, &g.record, Side::Red, &zones);
+                        g.macros = Some([blue, red]);
                         any = true;
                     }
                 }
@@ -295,6 +303,9 @@ mod tests {
         assert!(any);
         let firsts: Vec<bool> = out.iter().map(|g| g.firsts.is_some()).collect();
         assert_eq!(firsts, vec![true, true, false, false, true]);
+        // Map habits come from the same pass: wherever there is a timeline.
+        let macros: Vec<bool> = out.iter().map(|g| g.macros.is_some()).collect();
+        assert_eq!(macros, firsts);
         // One read per series; the invalid game isn't asked for.
         assert_eq!(*reads.borrow(), vec![2, 1, 1]);
 
@@ -305,7 +316,7 @@ mod tests {
             Err("not implemented".into())
         };
         let (out, any) = with_first_objectives(games, &none);
-        assert!(!any && out.iter().all(|g| g.firsts.is_none()));
+        assert!(!any && out.iter().all(|g| g.firsts.is_none() && g.macros.is_none()));
         assert_eq!(calls.get(), 1);
     }
 
