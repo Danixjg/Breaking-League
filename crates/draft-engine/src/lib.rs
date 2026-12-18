@@ -20,6 +20,9 @@ pub use model::{
 mod plan;
 
 pub use plan::{PickPlan, PlannedPick};
+mod series;
+
+pub use series::{Fearless, Series, SeriesError, SeriesGame, UsedChampion};
 mod metrics;
 
 pub use metrics::{

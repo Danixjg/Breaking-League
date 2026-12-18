@@ -51,7 +51,7 @@
             <span class="name">{c.name}</span>
           </button>
           <span class="stat">{c.count} · {c.share}%</span>
-          {#if showWins}<span class="muted small">{winRate(c.wins, c.count)} won</span>{/if}
+          {#if showWins}<span class="muted small">Win rate {winRate(c.wins, c.known_results, c.count)}</span>{/if}
         </li>
       {:else}
         <li class="muted">None in these games.</li>
@@ -90,7 +90,7 @@
 
   {#if view}
     <p class="summary">
-      <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.games)}) · blue side in {view.blue_games}
+      <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.known_results, view.games)}) · blue side in {view.blue_games}
     </p>
     <div class="columns">
       {@render column('Most picked', view.most_picked, true)}
