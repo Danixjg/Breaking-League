@@ -121,7 +121,10 @@ it('every keyboard move is announced with its own text', () => {
 it('a keyboard move into the map edge says so', () => {
   const { target } = board()
   const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
-  // Vi starts at x = 4300: 18 steps west reach x = 0, the 19th can't move.
-  for (let i = 0; i < 19; i++) key(vi_, 'ArrowLeft')
-  expect(target.querySelector('[role="status"]')!.textContent).toBe('Vi is at the map edge')
+  const said = () => target.querySelector('[role="status"]')!.textContent
+  // Vi starts at x = 4300: 17 steps west reach x = 50, the 18th is cut short at x = 0.
+  for (let i = 0; i < 17; i++) key(vi_, 'ArrowLeft')
+  expect(said()).toBe('Vi, 17 west of start')
+  key(vi_, 'ArrowLeft')
+  expect(said()).toBe('Vi is at the map edge')
 })

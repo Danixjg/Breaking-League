@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import Icon from '../Icon.svelte'
-  import { CHAMPION_SIGHT, fromPx, offsetText, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Piece, type Puzzle, type Run, type Vec2, type Zone } from './engine'
+  import { CHAMPION_SIGHT, fromPx, lenPx, nudge, NUDGE, offsetText, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Piece, type Puzzle, type Run, type Vec2, type Zone } from './engine'
 
   interface Props {
     puzzle: Puzzle
@@ -81,7 +81,9 @@
       kb = { id, at: moved, step: run.step }
       const name = puzzle.pieces.find((p) => p.id === id)?.name ?? id
       // Text that changes with every move, so a screen reader reads each one.
-      announce = moved.x === from.x && moved.y === from.y ? `${name} is at the map edge` : offsetText(name, run.at[id], moved)
+      // The clamp stopped or shortened the step: say so rather than repeat an offset.
+      const step = Math.abs(moved.x - from.x) + Math.abs(moved.y - from.y)
+      announce = step < NUDGE ? `${name} is at the map edge` : offsetText(name, run.at[id], moved)
     } else if (e.key === 'Enter' || e.key === ' ') {
       const at = kbAt
       kb = null
