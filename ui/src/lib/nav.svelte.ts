@@ -1,6 +1,6 @@
 // Which screen is showing. A tiny router: the desktop app has one window; the URL
 // hash (#library or #/library) picks the screen (handy for dev and the smoke test).
-export type ScreenId = 'draft' | 'builds' | 'scout' | 'review' | 'lessons' | 'library' | 'settings' | 'video-lab'
+export type ScreenId = 'draft' | 'builds' | 'scout' | 'review' | 'lessons' | 'puzzles' | 'library' | 'settings' | 'video-lab'
 
 type Screen = { id: ScreenId; label: string }
 
@@ -10,6 +10,7 @@ export const SCREENS: Screen[] = [
   { id: 'scout', label: 'Scout' },
   { id: 'review', label: 'Review' },
   { id: 'lessons', label: 'Lessons' },
+  { id: 'puzzles', label: 'Puzzles' },
   { id: 'library', label: 'Champions' },
   { id: 'settings', label: 'Settings' },
 ]

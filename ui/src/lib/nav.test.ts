@@ -6,7 +6,7 @@ describe('nav', () => {
     const nav = createNav()
     expect(nav.current.screen).toBe('draft')
     expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
-    expect(SCREENS.map((s) => s.id)).toEqual(['draft', 'builds', 'scout', 'review', 'lessons', 'library', 'settings'])
+    expect(SCREENS.map((s) => s.id)).toEqual(['draft', 'builds', 'scout', 'review', 'lessons', 'puzzles', 'library', 'settings'])
   })
   it('carries parameters, e.g. library → builds for a champion', () => {
     const nav = createNav()

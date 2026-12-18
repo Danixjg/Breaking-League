@@ -335,6 +335,13 @@ pub fn review_games(state: State<'_, AppState>) -> crate::review::ReviewIndex {
     }
 }
 
+/// The Puzzles screen's board: the minimap file and the map area it covers.
+#[tauri::command]
+#[specta::specta]
+pub fn puzzle_board(state: State<'_, AppState>) -> crate::puzzles::PuzzleBoard {
+    crate::puzzles::board(minimap_file(&state))
+}
+
 fn minimap_file(state: &AppState) -> Option<String> {
     let champions = state.champions().ok()?;
     let path = crate::ddragon::minimap_path(&champions, &state.cache_dir().ok()?);
