@@ -3,8 +3,8 @@
 // number may be null (Rust's NaN), so check them once here, then play the
 // result with the same engine as the hand-made puzzles.
 
-import type { Puzzle as BoundPuzzle } from '../bindings'
-import type { MaybeVec2, Puzzle, Step, Vec2, WrongZone, Zone } from './engine'
+import type { Puzzle as BoundPuzzle, Vec2 as MaybeVec2 } from '../bindings'
+import type { Puzzle, Step, Vec2, WrongZone, Zone } from './engine'
 
 function vec(v: MaybeVec2): Vec2 | null {
   return v.x === null || v.y === null ? null : { x: v.x, y: v.y }

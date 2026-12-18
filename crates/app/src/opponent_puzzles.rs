@@ -94,7 +94,7 @@ pub struct PuzzleStep {
 pub struct Puzzle {
     pub id: String,
     pub title: String,
-    /// Difficulty; `None` until puzzles are rated (specs/09-opponent-puzzles.md).
+    /// Difficulty: unrated (null) for now (specs/09-opponent-puzzles.md).
     pub rating: Option<u32>,
     pub to_move: Side,
     pub clock: String,
@@ -262,6 +262,7 @@ struct OnBoard<'a> {
 }
 
 /// One of the scouted team's players who moved far in the minute.
+#[derive(Clone, Copy)]
 struct Mover<'a> {
     p: &'a Participant,
     role: Role,
@@ -397,7 +398,7 @@ impl Spot<'_> {
                 } else {
                     BTreeMap::new()
                 };
-                self.step(m.p, m.role, m.from, m.to, then)
+                self.step(m, then)
             })
             .collect()
     }
@@ -425,14 +426,8 @@ impl Spot<'_> {
         )
     }
 
-    fn step(
-        &self,
-        p: &Participant,
-        role: Role,
-        from: Vec2,
-        to: Vec2,
-        then: BTreeMap<String, Vec2>,
-    ) -> PuzzleStep {
+    fn step(&self, m: &Mover, then: BTreeMap<String, Vec2>) -> PuzzleStep {
+        let Mover { p, role, from, to } = *m;
         let who = format!("{}'s {}", self.team_name, role_name(role));
         let went = zone_name(self.zones.zone_of(to));
         let target_zone = self.zones.zone_of(to);

@@ -793,7 +793,7 @@ export type ProfileBar = {
 export type Puzzle = {
 	id: string,
 	title: string,
-	/**  Difficulty; `None` until puzzles are rated (specs/09-opponent-puzzles.md). */
+	/**  Difficulty: unrated (null) for now (specs/09-opponent-puzzles.md). */
 	rating: number | null,
 	toMove: Side,
 	clock: string,

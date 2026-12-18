@@ -34,9 +34,10 @@ For one team and its games that have a timeline:
 - **Then:** after a correct move, every other piece moves to its `t0 + 60`
   position.
 - **Solution line:** what happened: "{side} took the {objective} at {clock};
-  {team} had {n} players at the pit."
-- **Rating:** none yet (`null`; the screen hides it). Later: by how far the answer was from the zone a
-  generic model (`predict`) expected, so surprising habits rate higher.
+  {team} had {n} players near the pit."
+- **Rating:** none yet (`null`; the screen hides it). Later: by how far the
+  answer was from the zone a generic model (`predict`) expected, so surprising
+  habits rate higher.
 
 A spot with no qualifying step is skipped. Each game gives at most one puzzle
 per objective type (its first spot that makes one), in game order. Across games
@@ -50,7 +51,7 @@ early for dragon. The macro-scouting rows (`specs/08-scout-macro.md`) give the
 numbers. The puzzles make the coach and players predict them before they see
 them.
 
-## Wiring (after PR #44 merges)
+## Wiring
 1. Done: `opponent_puzzles::Puzzle` serialises to the same JSON keys as
    `ui/src/lib/puzzle/engine.ts`'s `Puzzle` (tested), and a piece's role is the
    engine's `RoleTag` (`PuzzleRole` in the bindings). In `bindings.ts` its parts are
