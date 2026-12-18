@@ -1,8 +1,9 @@
 # 09 — Opponent puzzles (App agent, turns the Puzzles tab into scouting)
 
-**Status:** the generator (`crates/app/src/opponent_puzzles.rs`) and the
-`scout_puzzles` command are in place and tested on synthetic games. The Puzzles screen
-(PR #44, `ui/src/lib/puzzle/`) shows them once that PR is merged (see *Wiring*).
+**Status:** the generator (`crates/app/src/opponent_puzzles.rs`), the
+`scout_puzzles` command and the UI adapter (`ui/src/lib/puzzle/opponent.ts`) are in
+place and tested on synthetic games. The Puzzles screen doesn't list them yet (see
+*Wiring*).
 
 ## Goal
 The Puzzles prototype teaches general macro: hand-made spots with a "right"
@@ -21,7 +22,8 @@ For one team and its games that have a timeline:
   frame `t0 = (objective_t − 60)` rounded down to a minute.
 - **Board:** all ten champions at `t0`. A piece goes on the board only with a
   known position (alive, at most 60 s old). Enemies whose position is more than
-  10 s old are drawn at their last known spot as a ghost (`lastSeen`).
+  10 s old are drawn at their last known spot as a ghost (`lastSeen`). Positions
+  are read with `crate::positions::seen_at`, the helper macro scouting uses.
 - **Side to move:** the scouted team. The player moves its pieces.
 - **Steps:** up to two of the scouted team's players who moved the furthest by
   `t0 + 60` (at least 1,500 units), jungler first if they qualify. The target
@@ -33,7 +35,7 @@ For one team and its games that have a timeline:
   position.
 - **Solution line:** what happened: "{side} took the {objective} at {clock};
   {team} had {n} players at the pit."
-- **Rating:** none yet (0). Later: by how far the answer was from the zone a
+- **Rating:** none yet (`null`; the screen hides it). Later: by how far the answer was from the zone a
   generic model (`predict`) expected, so surprising habits rate higher.
 
 A spot with no qualifying step is skipped. Each game gives at most one puzzle
@@ -50,10 +52,12 @@ them.
 
 ## Wiring (after PR #44 merges)
 1. Done: `opponent_puzzles::Puzzle` serialises to the same JSON keys as
-   `ui/src/lib/puzzle/engine.ts`'s `Puzzle` (tested). In `bindings.ts` its parts are
+   `ui/src/lib/puzzle/engine.ts`'s `Puzzle` (tested), and a piece's role is the
+   engine's `RoleTag` (`PuzzleRole` in the bindings). In `bindings.ts` its parts are
    `PuzzlePiece`, `PuzzleStep`, `PuzzleCircle` and `PuzzleWrong`, to avoid clashing
-   with the lesson's `Step`. Once PR #44 lands, `engine.ts` should import these types
-   instead of declaring its own.
+   with the lesson's `Step`. The bindings allow null numbers (Rust's NaN), so
+   `fromBindings` (`ui/src/lib/puzzle/opponent.ts`) checks them once and returns the
+   engine's `Puzzle`, or null for a puzzle with a missing number.
 2. Done: command `scout_puzzles(team, games)` reads the team's newest `games` games
    (at most 20, one timeline at a time, like Review) and returns their puzzles.
 3. To do: Puzzles screen gets a team picker (the Scout screen's list) next to the

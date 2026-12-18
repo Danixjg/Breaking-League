@@ -3,10 +3,10 @@
 //! is where they actually went in the next minute.
 
 use crate::builds::clock;
+use crate::positions::{seen_at, Seen, FRESH_S, PIT_RADIUS};
 use champions::Champions;
 use core_model::{
-    GameEvent, GameRecord, Objective, Participant, PlayerFrame, PlayerId, Role, Side, TeamId,
-    Timeline, Vec2,
+    GameEvent, GameRecord, Objective, Participant, Role, Side, TeamId, Timeline, Vec2,
 };
 use predict::zones::{distance, Zone as MapZone, Zones};
 use serde::Serialize;
@@ -24,13 +24,8 @@ pub const MAX_STEPS: usize = 2;
 pub const MAX_WRONG: usize = 3;
 /// A position this old (seconds) still puts a piece on the board.
 pub const ON_BOARD_S: u32 = 60;
-/// Fresher than this, a position is "seen"; older enemies are ghosts.
-pub const FRESH_S: u32 = 10;
 /// Spots start at 2:00.
 pub const FIRST_SPOT_T: u32 = 120;
-/// "At the pit": within this many units.
-pub const PIT_RADIUS: f32 = 3000.0;
-
 /// A circle on the map.
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct PuzzleCircle {
@@ -45,6 +40,29 @@ pub struct PuzzleWrong {
     pub reason: String,
 }
 
+/// A piece's role, as the puzzle engine's `RoleTag` spells it.
+#[derive(Serialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum PuzzleRole {
+    Top,
+    Jgl,
+    Mid,
+    Bot,
+    Sup,
+}
+
+impl From<Role> for PuzzleRole {
+    fn from(role: Role) -> Self {
+        match role {
+            Role::Top => Self::Top,
+            Role::Jungle => Self::Jgl,
+            Role::Mid => Self::Mid,
+            Role::Bot => Self::Bot,
+            Role::Support => Self::Sup,
+        }
+    }
+}
+
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct PuzzlePiece {
     /// The player's id (unique in the game).
@@ -52,8 +70,7 @@ pub struct PuzzlePiece {
     /// Data Dragon champion id.
     pub champion: String,
     pub name: String,
-    /// `TOP`, `JGL`, `MID`, `BOT` or `SUP`.
-    pub role: String,
+    pub role: PuzzleRole,
     pub side: Side,
     pub at: Vec2,
 }
@@ -69,13 +86,16 @@ pub struct PuzzleStep {
     pub then: BTreeMap<String, Vec2>,
 }
 
-/// Same JSON shape as `Puzzle` in `ui/src/lib/puzzle/engine.ts`.
+/// The JSON keys of `Puzzle` in `ui/src/lib/puzzle/engine.ts`. The bindings type
+/// allows null numbers and ratings, so the UI converts it with `fromBindings`
+/// (`ui/src/lib/puzzle/opponent.ts`).
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Puzzle {
     pub id: String,
     pub title: String,
-    pub rating: u32,
+    /// Difficulty; `None` until puzzles are rated (specs/09-opponent-puzzles.md).
+    pub rating: Option<u32>,
     pub to_move: Side,
     pub clock: String,
     pub objective: String,
@@ -84,16 +104,6 @@ pub struct Puzzle {
     pub last_seen: BTreeMap<String, Vec2>,
     pub steps: Vec<PuzzleStep>,
     pub solution: String,
-}
-
-fn role_tag(role: Role) -> &'static str {
-    match role {
-        Role::Top => "TOP",
-        Role::Jungle => "JGL",
-        Role::Mid => "MID",
-        Role::Bot => "BOT",
-        Role::Support => "SUP",
-    }
 }
 
 fn role_name(role: Role) -> &'static str {
@@ -122,36 +132,41 @@ fn zone_name(zone: MapZone) -> &'static str {
     }
 }
 
-/// The objective types that make spots: label, id slug, and which pit.
-fn objective_kind(kind: &Objective) -> Option<(&'static str, &'static str, bool)> {
-    match kind {
-        Objective::Dragon(_) => Some(("Dragon", "dragon", true)),
-        Objective::ElderDragon => Some(("Elder Dragon", "elder", true)),
-        Objective::Baron => Some(("Baron", "baron", false)),
-        Objective::RiftHerald => Some(("Rift Herald", "herald", false)),
-        Objective::VoidGrub => Some(("Void Grubs", "grubs", false)),
-        _ => None,
+/// The pit an objective spawns in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pit {
+    Dragon,
+    Baron,
+}
+
+impl Pit {
+    fn at(self, zones: &Zones) -> Vec2 {
+        match self {
+            Self::Dragon => zones.dragon_pit(),
+            Self::Baron => zones.baron_pit(),
+        }
     }
 }
 
-/// `player` in the frame at `t`, if alive with a position at most `max_age` old.
-fn seen_at<'a>(
-    tl: &'a Timeline,
-    t: u32,
-    player: &PlayerId,
-    max_age: u32,
-) -> Option<&'a PlayerFrame> {
-    tl.frames
-        .iter()
-        .find(|f| f.t == t)?
-        .players
-        .iter()
-        .find(|p| &p.player == player)
-        .filter(|p| p.alive && p.position.is_some() && p.position_age_s.unwrap_or(0) <= max_age)
+/// An objective type that makes spots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ObjectiveKind {
+    label: &'static str,
+    /// Part of the puzzle id.
+    slug: &'static str,
+    pit: Pit,
 }
 
-fn position(p: &PlayerFrame) -> Vec2 {
-    p.position.unwrap_or(Vec2 { x: 0.0, y: 0.0 })
+fn objective_kind(kind: &Objective) -> Option<ObjectiveKind> {
+    let (label, slug, pit) = match kind {
+        Objective::Dragon(_) => ("Dragon", "dragon", Pit::Dragon),
+        Objective::ElderDragon => ("Elder Dragon", "elder", Pit::Dragon),
+        Objective::Baron => ("Baron", "baron", Pit::Baron),
+        Objective::RiftHerald => ("Rift Herald", "herald", Pit::Baron),
+        Objective::VoidGrub => ("Void Grubs", "grubs", Pit::Baron),
+        _ => return None,
+    };
+    Some(ObjectiveKind { label, slug, pit })
 }
 
 /// Puzzles from one game of the scouted `team`: one per objective type, at the
@@ -178,10 +193,10 @@ pub fn opponent_puzzles(
         .collect();
     objectives.sort_by_key(|(t, _, _)| *t);
     for (t, kind, taker) in objectives {
-        let Some((label, slug, dragon_pit)) = objective_kind(kind) else {
+        let Some(kind) = objective_kind(kind) else {
             continue;
         };
-        if done.contains(&slug) {
+        if done.contains(&kind.slug) {
             continue;
         }
         let spot = Spot {
@@ -191,18 +206,12 @@ pub fn opponent_puzzles(
             side: *side,
             zones,
             champions,
-            label,
-            slug,
+            kind,
             objective_t: t,
             taker,
-            pit: if dragon_pit {
-                zones.dragon_pit()
-            } else {
-                zones.baron_pit()
-            },
         };
         if let Some(p) = spot.puzzle() {
-            done.push(slug);
+            done.push(kind.slug);
             out.push(p);
         }
     }
@@ -240,11 +249,24 @@ struct Spot<'a> {
     side: Side,
     zones: &'a Zones,
     champions: &'a Champions,
-    label: &'static str,
-    slug: &'static str,
+    kind: ObjectiveKind,
     objective_t: u32,
     taker: Side,
-    pit: Vec2,
+}
+
+/// A player on the board at `t0`.
+struct OnBoard<'a> {
+    p: &'a Participant,
+    role: Role,
+    seen: Seen,
+}
+
+/// One of the scouted team's players who moved far in the minute.
+struct Mover<'a> {
+    p: &'a Participant,
+    role: Role,
+    from: Vec2,
+    to: Vec2,
 }
 
 impl Spot<'_> {
@@ -256,83 +278,138 @@ impl Spot<'_> {
         let t1 = t0 + 60;
         self.tl.frames.iter().find(|f| f.t == t1)?;
 
-        let on_board: Vec<(&Participant, Role, &PlayerFrame)> = self
-            .record
+        let on_board = self.on_board(t0);
+        let movers = self.movers(&on_board, t1);
+        let you = movers.first()?.p.player.0.clone();
+        let steps = self.steps(&movers, &self.after(&on_board, t1));
+        let label = self.kind.label;
+        Some(Puzzle {
+            id: format!("{}-{}-{t0}", self.record.game.game_id.0, self.kind.slug),
+            title: format!("{}: {label} setup", self.team_name),
+            rating: None,
+            to_move: self.side,
+            clock: clock(t0),
+            objective: format!("{label} taken in {}", clock(self.objective_t - t0)),
+            you,
+            pieces: self.pieces(&on_board),
+            last_seen: self.last_seen(&on_board),
+            steps,
+            solution: self.solution(&on_board, t1),
+        })
+    }
+
+    /// Players with a known position at `t0` (alive, at most [`ON_BOARD_S`] old).
+    fn on_board(&self, t0: u32) -> Vec<OnBoard<'_>> {
+        self.record
             .participants
             .iter()
-            .filter_map(|p| Some((p, p.role?, seen_at(self.tl, t0, &p.player, ON_BOARD_S)?)))
-            .collect();
-        let pieces: Vec<PuzzlePiece> = on_board
-            .iter()
-            .map(|(p, role, f)| PuzzlePiece {
-                id: p.player.0.clone(),
-                champion: p.champion.0.clone(),
-                name: self
-                    .champions
-                    .by_id(&p.champion)
-                    .map_or_else(|| p.champion.0.clone(), |c| c.name.clone()),
-                role: role_tag(*role).into(),
-                side: p.side,
-                at: position(f),
+            .filter_map(|p| {
+                Some(OnBoard {
+                    p,
+                    role: p.role?,
+                    seen: seen_at(self.tl, t0, &p.player, ON_BOARD_S)?,
+                })
             })
-            .collect();
-        let last_seen: BTreeMap<String, Vec2> = on_board
-            .iter()
-            .filter(|(p, _, f)| p.side != self.side && f.position_age_s.unwrap_or(0) > FRESH_S)
-            .map(|(p, _, f)| (p.player.0.clone(), position(f)))
-            .collect();
-        let after: BTreeMap<String, Vec2> = on_board
-            .iter()
-            .filter_map(|(p, _, _)| {
-                let f = seen_at(self.tl, t1, &p.player, ON_BOARD_S)?;
-                Some((p.player.0.clone(), position(f)))
-            })
-            .collect();
+            .collect()
+    }
 
-        // Our players who moved far in the minute, jungler first, then furthest.
-        let mut movers: Vec<(&Participant, Role, Vec2, Vec2, f32)> = on_board
+    fn champion_name(&self, p: &Participant) -> String {
+        self.champions
+            .by_id(&p.champion)
+            .map_or_else(|| p.champion.0.clone(), |c| c.name.clone())
+    }
+
+    fn pieces(&self, on_board: &[OnBoard]) -> Vec<PuzzlePiece> {
+        on_board
             .iter()
-            .filter(|(p, _, f)| p.side == self.side && f.position_age_s.unwrap_or(0) <= FRESH_S)
-            .filter_map(|(p, role, f)| {
-                let to = position(seen_at(self.tl, t1, &p.player, FRESH_S)?);
-                let from = position(f);
+            .map(|b| PuzzlePiece {
+                id: b.p.player.0.clone(),
+                champion: b.p.champion.0.clone(),
+                name: self.champion_name(b.p),
+                role: b.role.into(),
+                side: b.p.side,
+                at: b.seen.at,
+            })
+            .collect()
+    }
+
+    /// Enemies whose position is older than [`FRESH_S`]: drawn as ghosts.
+    fn last_seen(&self, on_board: &[OnBoard]) -> BTreeMap<String, Vec2> {
+        on_board
+            .iter()
+            .filter(|b| b.p.side != self.side && b.seen.age_s > FRESH_S)
+            .map(|b| (b.p.player.0.clone(), b.seen.at))
+            .collect()
+    }
+
+    /// Where each piece is at `t1`, if known.
+    fn after(&self, on_board: &[OnBoard], t1: u32) -> BTreeMap<String, Vec2> {
+        on_board
+            .iter()
+            .filter_map(|b| {
+                let s = seen_at(self.tl, t1, &b.p.player, ON_BOARD_S)?;
+                Some((b.p.player.0.clone(), s.at))
+            })
+            .collect()
+    }
+
+    /// Our freshly seen players who moved at least [`MIN_MOVE`] by `t1`:
+    /// jungler first, then furthest, at most [`MAX_STEPS`].
+    fn movers<'a>(&self, on_board: &[OnBoard<'a>], t1: u32) -> Vec<Mover<'a>> {
+        let mut movers: Vec<(Mover, f32)> = on_board
+            .iter()
+            .filter(|b| b.p.side == self.side && b.seen.age_s <= FRESH_S)
+            .filter_map(|b| {
+                let to = seen_at(self.tl, t1, &b.p.player, FRESH_S)?.at;
+                let from = b.seen.at;
                 let moved = distance(from, to);
-                (moved >= MIN_MOVE).then_some((*p, *role, from, to, moved))
+                let m = Mover {
+                    p: b.p,
+                    role: b.role,
+                    from,
+                    to,
+                };
+                (moved >= MIN_MOVE).then_some((m, moved))
             })
             .collect();
-        movers.sort_by(|a, b| {
-            (b.1 == Role::Jungle)
-                .cmp(&(a.1 == Role::Jungle))
-                .then(b.4.total_cmp(&a.4))
+        movers.sort_by(|(a, da), (b, db)| {
+            (b.role == Role::Jungle)
+                .cmp(&(a.role == Role::Jungle))
+                .then(db.total_cmp(da))
         });
         movers.truncate(MAX_STEPS);
-        if movers.is_empty() {
-            return None;
-        }
+        movers.into_iter().map(|(m, _)| m).collect()
+    }
 
-        let last = movers.len() - 1;
-        let steps: Vec<PuzzleStep> = movers
+    /// One step per mover; after the last one, the rest of the board moves.
+    fn steps(&self, movers: &[Mover], after: &BTreeMap<String, Vec2>) -> Vec<PuzzleStep> {
+        let last = movers.len().saturating_sub(1);
+        movers
             .iter()
             .enumerate()
-            .map(|(i, (p, role, from, to, _))| {
+            .map(|(i, m)| {
                 let then = if i == last {
                     after
                         .iter()
-                        .filter(|(id, _)| **id != p.player.0)
+                        .filter(|(id, _)| **id != m.p.player.0)
                         .map(|(id, v)| (id.clone(), *v))
                         .collect()
                 } else {
                     BTreeMap::new()
                 };
-                self.step(p, *role, *from, *to, then)
+                self.step(m.p, m.role, m.from, m.to, then)
             })
-            .collect();
+            .collect()
+    }
 
+    /// What happened: who took the objective, and how many of ours were near the pit.
+    fn solution(&self, on_board: &[OnBoard], t1: u32) -> String {
+        let pit = self.kind.pit.at(self.zones);
         let near_pit = on_board
             .iter()
-            .filter(|(p, _, _)| p.side == self.side)
-            .filter_map(|(p, _, _)| seen_at(self.tl, t1, &p.player, FRESH_S))
-            .filter(|f| distance(position(f), self.pit) <= PIT_RADIUS)
+            .filter(|b| b.p.side == self.side)
+            .filter_map(|b| seen_at(self.tl, t1, &b.p.player, FRESH_S))
+            .filter(|s| distance(s.at, pit) <= PIT_RADIUS)
             .count();
         let taker_name = self
             .record
@@ -340,25 +417,12 @@ impl Spot<'_> {
             .iter()
             .find(|(_, _, s)| *s == self.taker)
             .map_or("A team", |(_, n, _)| n.as_str());
-
-        Some(Puzzle {
-            id: format!("{}-{}-{t0}", self.record.game.game_id.0, self.slug),
-            title: format!("{}: {} setup", self.team_name, self.label),
-            rating: 0,
-            to_move: self.side,
-            clock: clock(t0),
-            objective: format!("{} taken in {}", self.label, clock(self.objective_t - t0)),
-            you: movers[0].0.player.0.clone(),
-            pieces,
-            last_seen,
-            steps,
-            solution: format!(
-                "{taker_name} took the {} at {}; {} had {near_pit} players near the pit.",
-                self.label,
-                clock(self.objective_t),
-                self.team_name
-            ),
-        })
+        format!(
+            "{taker_name} took the {} at {}; {} had {near_pit} players near the pit.",
+            self.kind.label,
+            clock(self.objective_t),
+            self.team_name
+        )
     }
 
     fn step(
@@ -388,10 +452,7 @@ impl Spot<'_> {
                 reason: format!("{who} went to {went}, not {}.", zone_name(z)),
             })
             .collect();
-        let name = self
-            .champions
-            .by_id(&p.champion)
-            .map_or_else(|| p.champion.0.clone(), |c| c.name.clone());
+        let name = self.champion_name(p);
         PuzzleStep {
             piece: p.player.0.clone(),
             prompt: format!("{name}: where does {who} go?"),
@@ -400,7 +461,7 @@ impl Spot<'_> {
                 r: TARGET_RADIUS,
             },
             wrong,
-            miss: format!("Not where {who} went. Think about the {}.", self.label),
+            miss: format!("Not where {who} went. Think about the {}.", self.kind.label),
             then,
         }
     }
@@ -577,9 +638,11 @@ mod tests {
         assert_eq!(p.pieces.len(), 10);
         let lee = p.pieces.iter().find(|x| x.id == "bJungle").unwrap();
         assert_eq!(
-            (lee.champion.as_str(), lee.name.as_str(), lee.role.as_str()),
-            ("LeeSin", "Lee Sin", "JGL")
+            (lee.champion.as_str(), lee.name.as_str(), lee.role),
+            ("LeeSin", "Lee Sin", PuzzleRole::Jgl)
         );
+        // No rating model yet: unrated, not a made-up number.
+        assert_eq!(p.rating, None);
         assert_eq!(p.you, "bJungle");
         assert!(
             p.solution.contains("T1 took the Dragon at 14:30"),
@@ -731,6 +794,34 @@ mod tests {
         }
         assert!(step["target"]["at"]["x"].is_number());
         assert!(json["pieces"][0]["at"]["y"].is_number());
+        // The engine's RoleTag strings, and no rating yet.
+        let roles: Vec<&str> = json["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["role"].as_str().unwrap())
+            .collect();
+        for tag in ["TOP", "JGL", "MID", "BOT", "SUP"] {
+            assert!(roles.contains(&tag), "{tag} in {roles:?}");
+        }
+        assert!(json["rating"].is_null());
+    }
+
+    #[test]
+    fn objective_kinds_name_their_pit() {
+        let z = zones();
+        let pit = |o: Objective| objective_kind(&o).map(|k| k.pit);
+        assert_eq!(pit(Objective::ElderDragon), Some(Pit::Dragon));
+        assert_eq!(pit(Objective::Baron), Some(Pit::Baron));
+        assert_eq!(pit(Objective::RiftHerald), Some(Pit::Baron));
+        assert_eq!(pit(Objective::VoidGrub), Some(Pit::Baron));
+        assert_eq!(Pit::Dragon.at(&z), z.dragon_pit());
+        assert_eq!(Pit::Baron.at(&z), z.baron_pit());
+        let dragon = objective_kind(&Objective::Dragon("Infernal".into())).unwrap();
+        assert_eq!(
+            (dragon.label, dragon.slug, dragon.pit),
+            ("Dragon", "dragon", Pit::Dragon)
+        );
     }
 
     fn scout_game(n: u8, date: &str) -> crate::scout::ScoutGame {

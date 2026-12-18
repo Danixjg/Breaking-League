@@ -54,7 +54,8 @@ export interface Step {
 export interface Puzzle {
   id: string
   title: string
-  rating: number
+  /** Difficulty; null for a puzzle that isn't rated yet. */
+  rating: number | null
   toMove: Side
   clock: string
   /** "Dragon in 0:45". */
@@ -141,7 +142,8 @@ export interface Bounds {
   max: Vec2
 }
 
-type MaybeVec2 = { x: number | null; y: number | null }
+/** A `Vec2` from the bindings: Rust's NaN arrives as null. */
+export type MaybeVec2 = { x: number | null; y: number | null }
 
 /** `MapBounds` from the bindings (numbers may be null there), or null if unusable. */
 export function boundsFrom(b: { min: MaybeVec2; max: MaybeVec2 }): Bounds | null {

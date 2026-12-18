@@ -785,11 +785,16 @@ export type ProfileBar = {
 	traits: string[],
 };
 
-/**  Same JSON shape as `Puzzle` in `ui/src/lib/puzzle/engine.ts`. */
+/**
+ *  The JSON keys of `Puzzle` in `ui/src/lib/puzzle/engine.ts`. The bindings type
+ *  allows null numbers and ratings, so the UI converts it with `fromBindings`
+ *  (`ui/src/lib/puzzle/opponent.ts`).
+ */
 export type Puzzle = {
 	id: string,
 	title: string,
-	rating: number,
+	/**  Difficulty; `None` until puzzles are rated (specs/09-opponent-puzzles.md). */
+	rating: number | null,
 	toMove: Side,
 	clock: string,
 	objective: string,
@@ -819,11 +824,13 @@ export type PuzzlePiece = {
 	/**  Data Dragon champion id. */
 	champion: string,
 	name: string,
-	/**  `TOP`, `JGL`, `MID`, `BOT` or `SUP`. */
-	role: string,
+	role: PuzzleRole,
 	side: Side,
 	at: Vec2,
 };
+
+/**  A piece's role, as the puzzle engine's `RoleTag` spells it. */
+export type PuzzleRole = "TOP" | "JGL" | "MID" | "BOT" | "SUP";
 
 export type PuzzleStep = {
 	piece: string,
