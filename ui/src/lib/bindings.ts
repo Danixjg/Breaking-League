@@ -102,6 +102,11 @@ export const commands = {
 	 *  (`None` when the team has no games).
 	 */
 	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
+	/**
+	 *  "What would {team} do?" puzzles from the team's newest `games` games
+	 *  (at most 20), for the Puzzles screen (specs/09-opponent-puzzles.md).
+	 */
+	scoutPuzzles: (team: string, games: number, options?: InvokeOptions) => __TAURI_INVOKE<Puzzle[]>("scout_puzzles", { team, games }, options),
 	/**  The Review screen's game picker: event → series → game. */
 	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
 	/**  The Puzzles screen's board: the minimap file and the map area it covers. */
@@ -780,11 +785,67 @@ export type ProfileBar = {
 	traits: string[],
 };
 
+/**
+ *  The JSON keys of `Puzzle` in `ui/src/lib/puzzle/engine.ts`. The bindings type
+ *  allows null numbers and ratings, so the UI converts it with `fromBindings`
+ *  (`ui/src/lib/puzzle/opponent.ts`).
+ */
+export type Puzzle = {
+	id: string,
+	title: string,
+	/**  Difficulty: unrated (null) for now (specs/09-opponent-puzzles.md). */
+	rating: number | null,
+	toMove: Side,
+	clock: string,
+	objective: string,
+	you: string,
+	pieces: PuzzlePiece[],
+	lastSeen: { [key in string]: Vec2 },
+	steps: PuzzleStep[],
+	solution: string,
+};
+
 export type PuzzleBoard = {
 	/**  The downloaded minimap (Data Dragon map11.png), once it's in the cache. */
 	minimap: string | null,
 	/**  Map units the minimap covers: the bounds the Review overlays use. */
 	bounds: MapBounds,
+};
+
+/**  A circle on the map. */
+export type PuzzleCircle = {
+	at: Vec2,
+	r: number | null,
+};
+
+export type PuzzlePiece = {
+	/**  The player's id (unique in the game). */
+	id: string,
+	/**  Data Dragon champion id. */
+	champion: string,
+	name: string,
+	role: PuzzleRole,
+	side: Side,
+	at: Vec2,
+};
+
+/**  A piece's role, as the puzzle engine's `RoleTag` spells it. */
+export type PuzzleRole = "TOP" | "JGL" | "MID" | "BOT" | "SUP";
+
+export type PuzzleStep = {
+	piece: string,
+	prompt: string,
+	target: PuzzleCircle,
+	wrong: PuzzleWrong[],
+	miss: string,
+	/**  Where the other pieces go after a correct move. */
+	then: { [key in string]: Vec2 },
+};
+
+export type PuzzleWrong = {
+	at: Vec2,
+	r: number | null,
+	reason: string,
 };
 
 export type Question = {

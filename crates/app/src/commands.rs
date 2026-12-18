@@ -323,6 +323,40 @@ pub fn scout_team(
     ))
 }
 
+/// Most games `scout_puzzles` reads per call.
+const MAX_PUZZLE_GAMES: u32 = 20;
+
+/// "What would {team} do?" puzzles from the team's newest `games` games
+/// (at most 20), for the Puzzles screen (specs/09-opponent-puzzles.md).
+#[tauri::command]
+#[specta::specta]
+pub async fn scout_puzzles(
+    state: State<'_, AppState>,
+    team: String,
+    games: u32,
+) -> Result<Vec<crate::opponent_puzzles::Puzzle>, String> {
+    let champions = state.champions()?;
+    let all = state.games().games();
+    let data_dir = state
+        .paths()?
+        .data_dir
+        .ok_or("No GRID data folder is set (see Settings).")?;
+    let limit = usize::try_from(games.min(MAX_PUZZLE_GAMES)).unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let zones = predict::zones::Zones::new(predict::zones::Bounds::SUMMONERS_RIFT);
+        crate::opponent_puzzles::team_puzzles(
+            &all,
+            &core_model::TeamId(team),
+            limit,
+            &|g| crate::review::grid_timeline(&data_dir, g),
+            &zones,
+            &champions,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The Review screen's game picker: event → series → game.
 #[tauri::command]
 #[specta::specta]

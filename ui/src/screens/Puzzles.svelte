@@ -80,7 +80,7 @@
   </div>
 
   <aside class="side panel">
-    <p class="meta">{puzzle.title} · <span class="rating">{puzzle.rating}</span></p>
+    <p class="meta">{puzzle.title}{#if puzzle.rating !== null} · <span class="rating">{puzzle.rating}</span>{/if}</p>
     <p class="tomove"><span class="dot" class:red={puzzle.toMove === 'Red'}></span>{puzzle.toMove} to move</p>
     <p class="clock">{puzzle.clock} · {puzzle.objective}</p>
 

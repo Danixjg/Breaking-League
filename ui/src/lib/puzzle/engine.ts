@@ -54,7 +54,8 @@ export interface Step {
 export interface Puzzle {
   id: string
   title: string
-  rating: number
+  /** Difficulty; null for a puzzle that isn't rated yet. */
+  rating: number | null
   toMove: Side
   clock: string
   /** "Dragon in 0:45". */
