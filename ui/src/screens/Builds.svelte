@@ -13,6 +13,7 @@
   let champion = $state<string>(nav.current.params.champion ?? 'KSante')
   let role = $state<Role | null>(null)
   let enemies = $state<string[]>([])
+  let laneOpponent = $state<string | null>(null)
   let picking = $state<'me' | 'enemy'>('enemy')
   let view = $state<BuildsView | null>(null)
   let error = $state<string | null>(null)
@@ -20,26 +21,36 @@
   loadLibrary().then((l) => (lib = l))
 
   $effect(() => {
+    let active = true
     commands
-      .buildPlan(champion, role, enemies, null)
+      .buildPlan(champion, role, enemies, laneOpponent)
       .then((v) => {
+        if (!active) return
         view = v
         error = null
       })
-      .catch((e) => (error = String(e)))
+      .catch((e) => {
+        if (active) error = String(e)
+      })
+    return () => { active = false }
   })
 
   const roles: Role[] = ['Top', 'Jungle', 'Mid', 'Bot', 'Support']
   const segments = $derived(view ? profileSegments(view.profile) : [])
   const taken = $derived(new Set([champion, ...enemies]))
 
+  function setEnemies(next: string[]) {
+    enemies = next
+    if (laneOpponent && !next.includes(laneOpponent)) laneOpponent = null
+  }
+
   function pick(id: string) {
     if (picking === 'me') {
       champion = id
-      enemies = enemies.filter((e) => e !== id)
+      setEnemies(enemies.filter((e) => e !== id))
       picking = 'enemy'
     } else {
-      enemies = toggleEnemy(enemies, id, champion)
+      setEnemies(toggleEnemy(enemies, id, champion))
     }
   }
 </script>
@@ -69,10 +80,20 @@
         {#each roles as r (r)}<option value={r}>{r}</option>{/each}
       </select>
     </label>
+    <label>
+      Lane opponent
+      <select aria-label="Lane opponent" disabled={!enemies.length} value={laneOpponent ?? ''}
+        onchange={(e) => (laneOpponent = e.currentTarget.value || null)}>
+        <option value="">None selected</option>
+        {#each enemies as id (id)}
+          <option value={id}>{lib?.champions.find((c) => c.id === id)?.name ?? id}</option>
+        {/each}
+      </select>
+    </label>
     <span class="spacer"></span>
     <span class="enemies" aria-label="Enemy team">
       {#each enemies as e (e)}
-        <button class="enemy" onclick={() => (enemies = toggleEnemy(enemies, e, champion))} title="Remove">
+        <button class="enemy" onclick={() => setEnemies(toggleEnemy(enemies, e, champion))} title="Remove">
           <Icon kind="champion" name={e} size={32} side="Red" />
         </button>
       {/each}

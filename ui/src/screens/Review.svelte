@@ -19,6 +19,7 @@
   } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
   import { filterTree, scrubRange, severityClass } from '../lib/review'
+  import { latestRequest, watchReviewIndex } from '../lib/reviewResources'
   import { statusText } from '../lib/scout'
   import VideoLesson from '../lib/lesson/VideoLesson.svelte'
   import { videoApi } from '../lib/video/api'
@@ -47,25 +48,47 @@
   let drawing = $state(false)
   let lesson = $state<Lesson | null>(null)
 
-  function loadIndex() {
-    commands
-      .reviewGames()
-      .then((i) => (index = i))
-      .catch((e) => (error = String(e)))
-  }
-  loadIndex()
-  const unlisten = events.gamesReady.listen(loadIndex)
-  onDestroy(() => void unlisten.then((f) => f()))
+  onDestroy(watchReviewIndex(events, () => commands.reviewGames(), (i) => (index = i), (e) => (error = String(e))))
 
   const tree = $derived(index ? filterTree(index.events, query) : [])
   const mapUrl = $derived(index?.minimap ? convertFileSrc(index.minimap) : null)
   const range = $derived(moment && review ? scrubRange(moment.t, review.duration) : null)
   const ids = $derived(info && game ? { videoId: info.video_id, gameId: game.game_id } : null)
 
+  const recording = latestRequest()
+  // An anchor update supersedes pending reads, but must preserve a drag in progress.
+  const minimapWrite = latestRequest()
+  const picking = latestRequest()
+  const building = latestRequest()
+
+  function applySync(value: SyncState) {
+    if (value.game_id !== ids?.gameId || value.video_id !== ids?.videoId) return
+    recording.cancel()
+    sync = value
+  }
+
+  async function loadSync() {
+    if (!ids) return
+    const current = recording.begin()
+    try {
+      const state = await videoApi.state(ids)
+      if (current()) applySync(state)
+    } catch (e) {
+      if (current()) error = String(e)
+    }
+  }
+
   // Opening another game before the last one loaded: the last click wins.
-  let openSeq = 0
+  const opening = latestRequest()
   async function open(g: GameRef) {
-    const seq = ++openSeq
+    const current = opening.begin()
+    recording.cancel()
+    minimapWrite.cancel()
+    picking.cancel()
+    building.cancel()
+    ++frameSeq
+    drawing = false
+    t = 0
     game = g
     review = null
     moment = null
@@ -77,21 +100,21 @@
     loading = true
     try {
       const r = await commands.reviewMoments(g)
-      if (seq !== openSeq) return
+      if (!current()) return
       review = r
       focus = review.moments[0]?.focus[0] ?? review.players[0]?.player ?? null
       if (review.moments.length) select(review.moments[0])
       commands
         .reviewSyncCandidates(g)
         .then((c) => {
-          if (seq === openSeq) candidates = c
+          if (current()) candidates = c
         })
         .catch(() => {})
-      if (info) sync = await videoApi.state({ videoId: info.video_id, gameId: g.game_id })
+      if (info) await loadSync()
     } catch (e) {
-      if (seq === openSeq) error = String(e)
+      if (current()) error = String(e)
     } finally {
-      if (seq === openSeq) loading = false
+      if (current()) loading = false
     }
   }
 
@@ -122,39 +145,53 @@
   $effect(() => {
     const [p, s, at] = [player, sync, t]
     if (!p || !s || !s.anchors.length || !ids) return
+    let active = true
     videoApi
       .gameToVideo(ids, at)
-      .then((v) => p.seek(v))
+      .then((v) => { if (active) return p.seek(v) })
       .catch(() => {})
+    return () => { active = false }
   })
 
   async function attach() {
+    const current = picking.begin()
     try {
       const picked = await videoApi.pick()
-      if (!picked) return
+      if (!picked || !current()) return
+      sync = null
+      drawing = false
+      minimapWrite.cancel()
       info = picked
-      if (game) sync = await videoApi.state({ videoId: picked.video_id, gameId: game.game_id })
+      await loadSync()
     } catch (e) {
-      error = String(e)
+      if (current()) error = String(e)
     }
   }
 
   async function minimapDrawn(a: Point, b: Point, element: Size, video: Size) {
     drawing = false
     if (!ids) return
+    const target = ids
+    const current = minimapWrite.begin()
     try {
-      sync = await videoApi.setMinimap(ids, await videoApi.normRect(element, video, a, b))
+      const rect = await videoApi.normRect(element, video, a, b)
+      if (!current()) return
+      const state = await videoApi.setMinimap(target, rect)
+      if (current()) applySync(state)
     } catch (e) {
-      error = String(e)
+      if (current()) error = String(e)
     }
   }
 
   async function startLesson() {
     if (!game || !focus) return
+    const who = focus
+    const current = building.begin()
     try {
-      lesson = await commands.lessonBuild(game, focus)
+      const result = await commands.lessonBuild(game, who)
+      if (current() && who === focus) lesson = result
     } catch (e) {
-      error = String(e)
+      if (current() && who === focus) error = String(e)
     }
   }
 
@@ -173,7 +210,7 @@
       {candidates}
       {sync}
       drawingMinimap={drawing}
-      onsync={(s) => (sync = s)}
+      onsync={applySync}
       ondrawminimap={(on) => (drawing = on)}
     />
   {/if}

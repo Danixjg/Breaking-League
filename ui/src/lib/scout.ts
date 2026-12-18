@@ -8,8 +8,10 @@ export function scoutFilter(event: string, from: string, to: string): ScoutFilte
   return { event: event || null, from: a, to: b }
 }
 
-export function winRate(wins: number, games: number): string {
-  return games ? `${Math.round((wins / games) * 100)}%` : ''
+export function winRate(wins: number, known: number, total = known): string {
+  if (!known) return 'N/A'
+  const rate = `${Math.round((wins / known) * 100)}%`
+  return known === total ? rate : `${rate} of ${known} known result${known === 1 ? '' : 's'}`
 }
 
 export function statusText(s: GamesStatus): string {
