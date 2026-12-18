@@ -252,3 +252,18 @@ fn a_saved_series_with_games_after_its_end_is_refused() {
     two["games"] = serde_json::Value::Array(vec![game.clone(), game]);
     assert!(serde_json::from_value::<Series>(two).is_err());
 }
+
+#[test]
+fn a_saved_series_decided_by_wins_refuses_a_later_game() {
+    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Off).unwrap();
+    for g in ["g1-", "g2-"] {
+        s.finish_game(&complete(s.next_game(Side::Blue), g), Some(true))
+            .unwrap();
+    }
+    assert!(s.is_over(), "2–0 decides a best of 3");
+    let mut v: serde_json::Value = serde_json::to_value(&s).unwrap();
+    let extra = v["games"][1].clone();
+    v["games"].as_array_mut().unwrap().push(extra);
+    // Three games fit a best of 3, but the series was already over.
+    assert!(serde_json::from_value::<Series>(v).is_err());
+}
