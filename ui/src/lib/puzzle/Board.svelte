@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import Icon from '../Icon.svelte'
-  import { CHAMPION_SIGHT, fromPx, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Puzzle, type Run, type Vec2, type Zone } from './engine'
+  import { CHAMPION_SIGHT, fromPx, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Piece, type Puzzle, type Run, type Vec2, type Zone } from './engine'
 
   interface Props {
     puzzle: Puzzle
@@ -124,30 +124,49 @@
     </div>
   {/each}
 
+  {#snippet face(p: Piece)}
+    <Icon kind="champion" name={p.champion} size={PORTRAIT} side={p.side} />
+    <span class="role" class:red={p.side === 'Red'}>{p.id === puzzle.you ? 'YOU' : p.role}</span>
+  {/snippet}
+
   {#each shown as p (p.id)}
     {@const c = posOf(p.id)}
-    <div
-      class="piece"
-      class:you={p.id === puzzle.you}
-      class:movable={p.id === toMove}
-      class:dragging={drag?.id === p.id || kb?.id === p.id}
-      class:shake={shake === p.id}
-      style:left="{c.x}px"
-      style:top="{c.y}px"
-      style:--s="{PORTRAIT}px"
-      role={p.id === toMove ? 'button' : undefined}
-      tabindex={p.id === toMove ? 0 : -1}
-      aria-label={p.id === toMove ? `Drag ${p.name}, or move with the arrow keys and press Enter` : `${p.name}, ${p.role}`}
-      onkeydown={(e) => key(e, p.id)}
-      onblur={() => (kb = null)}
-      onpointerdown={(e) => down(e, p.id)}
-      onpointermove={move}
-      onpointerup={up}
-      onpointercancel={() => (drag = null)}
-    >
-      <Icon kind="champion" name={p.champion} size={PORTRAIT} side={p.side} />
-      <span class="role" class:red={p.side === 'Red'}>{p.id === puzzle.you ? 'YOU' : p.role}</span>
-    </div>
+    {#if p.id === toMove}
+      <!-- The piece to move: drag it, or arrows + Enter (Escape cancels). -->
+      <div
+        class="piece movable"
+        class:you={p.id === puzzle.you}
+        class:dragging={drag?.id === p.id || kb?.id === p.id}
+        class:shake={shake === p.id}
+        style:left="{c.x}px"
+        style:top="{c.y}px"
+        style:--s="{PORTRAIT}px"
+        role="button"
+        tabindex="0"
+        aria-label="Drag {p.name}, or move with the arrow keys and press Enter"
+        onkeydown={(e) => key(e, p.id)}
+        onblur={() => (kb = null)}
+        onpointerdown={(e) => down(e, p.id)}
+        onpointermove={move}
+        onpointerup={up}
+        onpointercancel={() => (drag = null)}
+      >
+        {@render face(p)}
+      </div>
+    {:else}
+      <div
+        class="piece"
+        class:you={p.id === puzzle.you}
+        class:shake={shake === p.id}
+        style:left="{c.x}px"
+        style:top="{c.y}px"
+        style:--s="{PORTRAIT}px"
+        role="img"
+        aria-label="{p.name}, {p.role}"
+      >
+        {@render face(p)}
+      </div>
+    {/if}
   {/each}
 </div>
 
