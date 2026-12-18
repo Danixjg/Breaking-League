@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settings } from './lib/settingsStore.svelte'
   import { commands } from './lib/bindings'
   import { describe, RIOT_NOTICE } from './lib/appInfo'
   import { DEV, nav, screenFromHash, visibleScreens } from './lib/nav.svelte'
@@ -7,6 +8,7 @@
   import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
+  import Puzzles from './screens/Puzzles.svelte'
   import Review from './screens/Review.svelte'
   import Scout from './screens/Scout.svelte'
   import Settings from './screens/Settings.svelte'
@@ -23,12 +25,7 @@
   function onHash() {
     nav.go(screenFromHash(location.hash, DEV))
   }
-  // Startup check: trained models in the cache (Settings explains how to build them).
-  let modelsBanner = $state<string | null>(null)
-  commands
-    .modelsStatus()
-    .then((r) => (modelsBanner = r.banner))
-    .catch(() => {})
+  void settings.refreshModels()
 </script>
 
 <svelte:window onhashchange={onHash} />
@@ -46,9 +43,9 @@
     <span class="status" title={status}>{status}</span>
   </header>
 
-  {#if modelsBanner}
+  {#if settings.banner}
     <p class="models-banner" role="status">
-      {modelsBanner}
+      {settings.banner}
       <button class="link" onclick={() => nav.go('settings')}>Open Settings</button>
     </p>
   {/if}
@@ -64,6 +61,8 @@
       <Scout />
     {:else if nav.current.screen === 'settings'}
       <Settings />
+    {:else if nav.current.screen === 'puzzles'}
+      <Puzzles />
     {:else if nav.current.screen === 'library'}
       <Library />
     {:else if DEV && nav.current.screen === 'video-lab'}

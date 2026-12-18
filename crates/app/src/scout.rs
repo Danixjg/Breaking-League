@@ -125,6 +125,9 @@ pub struct ChampionCount {
     pub share: i32,
     /// Wins when picked (picks only).
     pub wins: u32,
+    /// Picks whose game has a known result, the denominator of the win rate
+    /// (picks only; 0 for bans).
+    pub known_results: u32,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -142,6 +145,8 @@ pub struct ScoutView {
     pub team: TeamOption,
     pub games: u32,
     pub wins: u32,
+    /// Games with a known result, the denominator of the win rate.
+    pub known_results: u32,
     pub blue_games: u32,
     pub events: Vec<String>,
     pub most_picked: Vec<ChampionCount>,
@@ -203,25 +208,33 @@ pub fn events(games: &[ScoutGame]) -> Vec<String> {
     out
 }
 
+#[derive(Default)]
+struct Tally {
+    count: u32,
+    wins: u32,
+    known_results: u32,
+}
+
 fn counts(
-    map: BTreeMap<ChampionId, (u32, u32)>,
+    map: BTreeMap<ChampionId, Tally>,
     games: u32,
     champions: &Champions,
 ) -> Vec<ChampionCount> {
     let mut v: Vec<ChampionCount> = map
         .into_iter()
-        .map(|(c, (count, wins))| ChampionCount {
+        .map(|(c, tally)| ChampionCount {
             name: champions
                 .by_id(&c)
                 .map_or_else(|| c.0.clone(), |x| x.name.clone()),
             champion: c.0,
-            count,
+            count: tally.count,
             share: if games == 0 {
                 0
             } else {
-                ((count as f32 / games as f32) * 100.0).round() as i32
+                ((tally.count as f32 / games as f32) * 100.0).round() as i32
             },
-            wins,
+            wins: tally.wins,
+            known_results: tally.known_results,
         })
         .collect();
     v.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
@@ -259,16 +272,19 @@ pub fn scout_view(
         .map(|(_, n, _)| n.clone())?;
     let n = u32::try_from(ours.len()).unwrap_or(u32::MAX);
 
-    let mut picks: BTreeMap<ChampionId, (u32, u32)> = BTreeMap::new();
-    let mut bans: BTreeMap<ChampionId, (u32, u32)> = BTreeMap::new();
-    let mut against: BTreeMap<ChampionId, (u32, u32)> = BTreeMap::new();
+    let mut picks: BTreeMap<ChampionId, Tally> = BTreeMap::new();
+    let mut bans: BTreeMap<ChampionId, Tally> = BTreeMap::new();
+    let mut against: BTreeMap<ChampionId, Tally> = BTreeMap::new();
     let mut wins = 0;
+    let mut known_results = 0;
     let mut blue = 0;
     let mut firsts: BTreeMap<ObjectiveKind, (u32, Vec<u32>)> = BTreeMap::new();
     let mut with_timeline = 0u32;
     for (g, side) in &ours {
         let won = g.record.winner == Some(*side);
+        let known = u32::from(g.record.winner.is_some());
         wins += u32::from(won);
+        known_results += known;
         blue += u32::from(*side == Side::Blue);
         for a in &g.record.draft.actions {
             let entry = match (a.kind, a.side == *side) {
@@ -277,9 +293,10 @@ pub fn scout_view(
                 (ActionKind::Ban, false) => against.entry(a.champion.clone()).or_default(),
                 (ActionKind::Pick, false) => continue,
             };
-            entry.0 += 1;
+            entry.count += 1;
             if a.kind == ActionKind::Pick {
-                entry.1 += u32::from(won);
+                entry.wins += u32::from(won);
+                entry.known_results += known;
             }
         }
         if let Some(f) = &g.firsts {
@@ -323,6 +340,7 @@ pub fn scout_view(
         },
         games: n,
         wins,
+        known_results,
         blue_games: blue,
         events: events(games),
         most_picked: counts(picks, n, champions),
@@ -454,6 +472,8 @@ pub(crate) mod tests {
         let v = scout_view(&games, "C9", &ScoutFilter::default(), &champs()).unwrap();
         assert_eq!((v.games, v.wins, v.blue_games), (2, 1, 1));
         assert_eq!(v.team.name, "Team C9");
+        assert_eq!(v.known_results, 2);
+        assert!(v.most_picked.iter().all(|pick| pick.known_results == 1));
         // Blue in game 1 (picked K'Sante, banned Azir), red in game 2 (Jinx, Ahri).
         let names = |c: &[ChampionCount]| {
             c.iter()
@@ -487,6 +507,29 @@ pub(crate) mod tests {
         assert_eq!(v.banned_against.len(), 2);
         assert!(v.objectives.is_empty());
         assert!(v.objectives_note.is_some());
+    }
+
+    #[test]
+    fn unknown_results_count_for_drafts_but_not_win_rates() {
+        let mut unknown = game(3, "LCS", "2026-01-03", "C9", "TL", Side::Blue);
+        unknown.record.winner = None;
+        let games = [
+            game(1, "LCS", "2026-01-01", "C9", "TL", Side::Blue),
+            game(2, "LCS", "2026-01-02", "C9", "TL", Side::Red),
+            unknown,
+        ];
+        let c = champs();
+        let v = scout_view(&games, "C9", &ScoutFilter::default(), &c).unwrap();
+        assert_eq!((v.games, v.known_results, v.wins), (3, 2, 1));
+        let pick = &v.most_picked[0];
+        assert_eq!((pick.count, pick.known_results, pick.wins), (3, 2, 1));
+        assert_eq!(pick.share, 100);
+        assert_eq!(v.most_banned[0].count, 3);
+        assert_eq!(v.banned_against[0].count, 3);
+
+        let v = scout_view(&games[2..], "C9", &ScoutFilter::default(), &c).unwrap();
+        assert_eq!((v.games, v.known_results), (1, 0));
+        assert_eq!(v.most_picked[0].known_results, 0);
     }
 
     #[test]
