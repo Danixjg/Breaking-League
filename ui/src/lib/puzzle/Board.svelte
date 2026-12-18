@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import Icon from '../Icon.svelte'
-  import { CHAMPION_SIGHT, fromPx, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Piece, type Puzzle, type Run, type Vec2, type Zone } from './engine'
+  import { ARROWS, CHAMPION_SIGHT, fromPx, lenPx, nudge, toPx, visibleEnemies, WARD_SIGHT, type Bounds, type Piece, type Puzzle, type Run, type Vec2, type Zone } from './engine'
 
   interface Props {
     puzzle: Puzzle
@@ -38,7 +38,19 @@
   let boardEl: HTMLDivElement
   let drag = $state<{ id: string; x: number; y: number } | null>(null)
   // Keyboard play: arrows move the piece to move (in map units), Enter drops, Escape cancels.
-  let kb = $state<{ id: string; at: Vec2 } | null>(null)
+  // A keyboard move belongs to one step; a drag or a new step makes it stale.
+  let kb = $state<{ id: string; at: Vec2; step: number } | null>(null)
+  const kbAt = $derived(kb && kb.id === toMove && kb.step === run.step ? kb.at : null)
+  // Screen-reader feedback for keyboard moves.
+  let announce = $state('')
+  // After a keyboard drop, keep focus on the piece to move (a new element after a correct move).
+  let refocus = false
+  $effect(() => {
+    void run
+    if (!refocus) return
+    refocus = false
+    boardEl.querySelector<HTMLElement>('.piece.movable')?.focus()
+  })
 
   function local(e: PointerEvent): Vec2 {
     const r = boardEl.getBoundingClientRect()
@@ -47,6 +59,7 @@
   function down(e: PointerEvent, id: string) {
     if (id !== toMove) return
     e.preventDefault()
+    kb = null
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     drag = { id, ...local(e) }
   }
@@ -62,12 +75,17 @@
   }
   function key(e: KeyboardEvent, id: string) {
     if (id !== toMove) return
-    const moved = nudge(kb?.id === id ? kb.at : run.at[id], e.key)
+    const moved = nudge(kbAt ?? run.at[id], e.key, bounds)
     if (moved) {
-      kb = { id, at: moved }
+      kb = { id, at: moved, step: run.step }
+      announce = `${puzzle.pieces.find((p) => p.id === id)?.name ?? id} moved ${ARROWS[e.key].dir}`
     } else if (e.key === 'Enter' || e.key === ' ') {
-      if (kb?.id === id) ondrop(id, kb.at)
+      const at = kbAt
       kb = null
+      if (at) {
+        refocus = true
+        ondrop(id, at)
+      }
     } else if (e.key === 'Escape') {
       kb = null
     } else {
@@ -77,12 +95,13 @@
   }
   function posOf(id: string): Vec2 {
     if (drag && drag.id === id) return { x: drag.x, y: drag.y }
-    if (kb && kb.id === id) return toPx(kb.at, size, bounds)
+    if (kbAt && id === toMove) return toPx(kbAt, size, bounds)
     return toPx(run.at[id], size, bounds)
   }
 </script>
 
 <div class="board" bind:this={boardEl} style:width="{size}px" style:height="{size}px" data-testid="puzzle-board">
+  <p class="announce" role="status">{announce}</p>
   {#if mapUrl}
     <img src={mapUrl} alt="Summoner's Rift minimap" width={size} height={size} draggable="false" />
   {:else}
@@ -136,7 +155,7 @@
       <div
         class="piece movable"
         class:you={p.id === puzzle.you}
-        class:dragging={drag?.id === p.id || kb?.id === p.id}
+        class:dragging={drag?.id === p.id || kbAt !== null}
         class:shake={shake === p.id}
         style:left="{c.x}px"
         style:top="{c.y}px"
@@ -171,6 +190,7 @@
 </div>
 
 <style>
+  .announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
   .board { position: relative; flex: none; overflow: hidden; background: #0a1428; border: 1px solid var(--frame-strong); user-select: none; touch-action: none; }
   img, svg { position: absolute; inset: 0; }
   img { pointer-events: none; }

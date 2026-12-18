@@ -2,7 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, it, vi } from 'vitest'
 import Board from './Board.svelte'
-import { start } from './engine'
+import { drop, start, type Run, type Vec2 } from './engine'
 import { DRAGON_SETUP } from './puzzles'
 
 vi.mock('../iconStore.svelte', () => ({
@@ -63,4 +63,51 @@ it('each board has its own fog mask', () => {
   const a = board().target.querySelector('mask')!.id
   const b = board().target.querySelector('mask')!.id
   expect(a).not.toBe(b)
+})
+
+it('a mouse drag replaces a keyboard move in progress', () => {
+  // jsdom has no pointer capture.
+  HTMLElement.prototype.setPointerCapture ??= () => {}
+  const { target, ondrop } = board()
+  const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
+  key(vi_, 'ArrowRight')
+  vi_.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 0, clientY: 0 }))
+  vi_.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 0, clientY: 0 }))
+  flushSync()
+  expect(ondrop).toHaveBeenCalledTimes(1)
+  // The keyboard move was dropped with the drag: Enter does nothing now.
+  key(vi_, 'Enter')
+  expect(ondrop).toHaveBeenCalledTimes(1)
+})
+
+it('after a correct keyboard move, focus goes to the next piece to move', () => {
+  const target = document.createElement('div')
+  document.body.append(target)
+  const props = $state({
+    puzzle: DRAGON_SETUP,
+    run: start(DRAGON_SETUP) as Run,
+    size: 600,
+    bounds,
+    mapUrl: null,
+    ondrop: (id: string, at: Vec2) => {
+      props.run = drop(DRAGON_SETUP, props.run, id, at).run
+    },
+  })
+  mounted.push(mount(Board, { target, props }))
+  flushSync()
+  const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
+  vi_.focus()
+  // Vi (4300, 7700) to the ward spot (10400, 5500), within its 700-unit circle.
+  for (let i = 0; i < 24; i++) key(vi_, 'ArrowRight')
+  for (let i = 0; i < 9; i++) key(vi_, 'ArrowDown')
+  key(vi_, 'Enter')
+  expect(props.run.step).toBe(1)
+  expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Drag Ahri/)
+})
+
+it('keyboard moves are announced', () => {
+  const { target } = board()
+  const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
+  key(vi_, 'ArrowRight')
+  expect(target.querySelector('[role="status"]')!.textContent).toContain('Vi moved east')
 })

@@ -30,7 +30,10 @@
       bounds = boundsFrom(b.bounds)
       if (!bounds) boardError = 'The map area for the board is unusable.'
     })
-    .catch((e) => (boardError = String(e)))
+    .catch((e) => {
+      console.error(e)
+      boardError = 'Could not load the board.'
+    })
 
   let timer: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(timer))
@@ -65,6 +68,8 @@
       <Board {puzzle} {run} {size} {bounds} {mapUrl} {hint} {shake} ondrop={onDrop} />
     {:else if boardError}
       <p class="muted" role="alert">{boardError}</p>
+    {:else}
+      <p class="muted">Loading the board…</p>
     {/if}
   </div>
 

@@ -173,13 +173,19 @@ export const lenPx = (units: number, size: number, b: Bounds) => (units / (b.max
 /** How far one arrow key moves a piece, in map units. */
 export const NUDGE = 250
 
-/** Keyboard play: where an arrow key moves a piece (up is north), or null for other keys. */
-export function nudge(at: Vec2, key: string): Vec2 | null {
-  switch (key) {
-    case 'ArrowRight': return { x: at.x + NUDGE, y: at.y }
-    case 'ArrowLeft': return { x: at.x - NUDGE, y: at.y }
-    case 'ArrowUp': return { x: at.x, y: at.y + NUDGE }
-    case 'ArrowDown': return { x: at.x, y: at.y - NUDGE }
-    default: return null
-  }
+/** Compass direction of each arrow key on the map (up is north). */
+export const ARROWS: Record<string, { dx: number; dy: number; dir: string }> = {
+  ArrowRight: { dx: 1, dy: 0, dir: 'east' },
+  ArrowLeft: { dx: -1, dy: 0, dir: 'west' },
+  ArrowUp: { dx: 0, dy: 1, dir: 'north' },
+  ArrowDown: { dx: 0, dy: -1, dir: 'south' },
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** Keyboard play: where an arrow key moves a piece, kept on the map; null for other keys. */
+export function nudge(at: Vec2, key: string, b: Bounds): Vec2 | null {
+  const a = ARROWS[key]
+  if (!a) return null
+  return { x: clamp(at.x + a.dx * NUDGE, b.min.x, b.max.x), y: clamp(at.y + a.dy * NUDGE, b.min.y, b.max.y) }
 }

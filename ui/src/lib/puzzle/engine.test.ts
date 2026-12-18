@@ -146,12 +146,19 @@ describe('map pixels', () => {
 
 describe('keyboard moves', () => {
   it('arrows nudge in map directions, up is north', () => {
+    const b = { min: { x: 0, y: -300 }, max: { x: 15000, y: 14700 } }
     const at = { x: 1000, y: 1000 }
-    expect(nudge(at, 'ArrowRight')).toEqual({ x: 1000 + NUDGE, y: 1000 })
-    expect(nudge(at, 'ArrowLeft')).toEqual({ x: 1000 - NUDGE, y: 1000 })
-    expect(nudge(at, 'ArrowUp')).toEqual({ x: 1000, y: 1000 + NUDGE })
-    expect(nudge(at, 'ArrowDown')).toEqual({ x: 1000, y: 1000 - NUDGE })
-    expect(nudge(at, 'a')).toBeNull()
+    expect(nudge(at, 'ArrowRight', b)).toEqual({ x: 1000 + NUDGE, y: 1000 })
+    expect(nudge(at, 'ArrowLeft', b)).toEqual({ x: 1000 - NUDGE, y: 1000 })
+    expect(nudge(at, 'ArrowUp', b)).toEqual({ x: 1000, y: 1000 + NUDGE })
+    expect(nudge(at, 'ArrowDown', b)).toEqual({ x: 1000, y: 1000 - NUDGE })
+    expect(nudge(at, 'a', b)).toBeNull()
+  })
+
+  it('stops at the edge of the map', () => {
+    const b = { min: { x: 0, y: -300 }, max: { x: 15000, y: 14700 } }
+    expect(nudge({ x: 14900, y: 0 }, 'ArrowRight', b)).toEqual({ x: 15000, y: 0 })
+    expect(nudge({ x: 100, y: -200 }, 'ArrowDown', b)).toEqual({ x: 100, y: -300 })
   })
 })
 
