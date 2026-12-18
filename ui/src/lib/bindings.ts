@@ -202,6 +202,7 @@ export type ChampionCount = {
 	share: number,
 	/**  Wins when picked (picks only). */
 	wins: number,
+	known_results: number,
 };
 
 export type ChampionData = {
@@ -829,6 +830,7 @@ export type ScoutView = {
 	team: TeamOption,
 	games: number,
 	wins: number,
+	known_results: number,
 	blue_games: number,
 	events: string[],
 	most_picked: ChampionCount[],

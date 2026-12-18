@@ -1,12 +1,12 @@
 name: CI
 
-# GitHub Actions is off for this repo: checks run locally with scripts/check.ps1 (or .sh),
-# which is the definition of green (AGENTS.md). This workflow stays as a reference and
-# runs only when started by hand. To turn hosted CI back on, restore:
-#   push: { branches: [main] }
-#   pull_request:
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 # A new push to a PR cancels its older, superseded run.
 concurrency:
