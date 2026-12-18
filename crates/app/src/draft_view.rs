@@ -3,7 +3,8 @@
 //! lines, and the pick-order plan.
 
 use crate::engines::draft::{
-    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
+    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, PickPlan, PlayerSlot,
+    Turn,
 };
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
@@ -103,6 +104,64 @@ pub struct DraftView {
     pub complete: bool,
     /// No trained draft model is loaded: suggestions carry no statistics.
     pub stub: bool,
+    /// The sandbox series this draft belongs to (`None` outside a series and in Live mode).
+    pub series: Option<SeriesView>,
+}
+
+/// Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI).
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FearlessMode {
+    /// Every game is a fresh draft.
+    Off,
+    /// Champions picked in an earlier game are locked for both teams.
+    Hard,
+}
+
+impl From<FearlessMode> for Fearless {
+    fn from(m: FearlessMode) -> Self {
+        match m {
+            FearlessMode::Off => Fearless::Off,
+            FearlessMode::Hard => Fearless::Hard,
+        }
+    }
+}
+
+impl From<Fearless> for FearlessMode {
+    fn from(f: Fearless) -> Self {
+        match f {
+            Fearless::Off => FearlessMode::Off,
+            Fearless::Hard => FearlessMode::Hard,
+        }
+    }
+}
+
+/// A best-of series in the sandbox, with its Fearless locks.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct SeriesView {
+    /// 1-based number of the game on screen: the one being drafted, or the
+    /// last game played once the series is over.
+    pub game: u8,
+    pub best_of: u8,
+    pub fearless: FearlessMode,
+    pub wins: u8,
+    pub losses: u8,
+    /// Champions nobody can pick this game, in game and draft order.
+    pub locked: Vec<LockedView>,
+    /// The draft is complete and the series isn't decided: "Next game" works.
+    pub can_next: bool,
+    /// A team has won the majority, or every game was played.
+    pub over: bool,
+}
+
+/// A champion locked by Fearless.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct LockedView {
+    pub champion: String,
+    pub name: String,
+    /// The game it was played in (1-based).
+    pub game: u8,
+    /// Played by our team (else by the opponent).
+    pub ours: bool,
 }
 
 /// Our five players in pick order, roles Top → Support, open pools.
@@ -121,7 +180,7 @@ pub fn default_players() -> Vec<PlayerSlot> {
 /// What a skipped ban slot shows.
 pub const NO_BAN_NAME: &str = "No ban";
 
-fn name_of(champions: &Champions, id: &ChampionId) -> String {
+pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
     if lcu_client::is_unknown_champion(id) {
         return "Unknown champion".into();
     }
@@ -399,6 +458,7 @@ pub fn draft_view_at(
         can_undo: !s.actions.is_empty(),
         complete: progress.complete,
         stub,
+        series: None,
     }
 }
 

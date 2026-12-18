@@ -66,14 +66,17 @@ fn sandbox_view(state: &AppState, role: Option<Role>) -> Result<DraftView, Strin
     let champions = state.champions()?;
     let models = state.models()?;
     state.with_sandbox(|s| {
-        draft_view(
+        let mut view = draft_view(
             &s.state,
             &models.draft,
             &champions,
             DraftSource::Sandbox,
             role,
             !models.draft_trained,
-        )
+        );
+        view.series = s.series_view(&champions);
+        view.can_undo = s.can_undo();
+        view
     })
 }
 
@@ -128,6 +131,40 @@ pub fn draft_set_player(
 ) -> Result<DraftView, String> {
     let champions = state.champions()?;
     state.with_sandbox(|s| s.set_player(&champions, pick_slot, role, pool))??;
+    sandbox_view(&state, None)
+}
+
+/// Start a best-of series (1, 3 or 5) from an empty game 1, in the current
+/// format and side. `Hard` Fearless: champions picked in earlier games are locked.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_series_start(
+    state: State<'_, AppState>,
+    best_of: u8,
+    fearless: crate::draft_view::FearlessMode,
+) -> Result<DraftView, String> {
+    state.with_sandbox(|s| s.start_series(best_of, fearless.into()))??;
+    sandbox_view(&state, None)
+}
+
+/// Finish the current game (with its result, if known) and start the next one
+/// on `our_side`; if that game decided the series, its draft stays on screen.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_series_next(
+    state: State<'_, AppState>,
+    we_won: Option<bool>,
+    our_side: Side,
+) -> Result<DraftView, String> {
+    state.with_sandbox(|s| s.next_game(we_won, our_side))??;
+    sandbox_view(&state, None)
+}
+
+/// Leave the series; the current draft stays, without locks.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_series_end(state: State<'_, AppState>) -> Result<DraftView, String> {
+    state.with_sandbox(|s| s.end_series())?;
     sandbox_view(&state, None)
 }
 
