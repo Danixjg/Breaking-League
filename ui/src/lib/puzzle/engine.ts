@@ -173,12 +173,23 @@ export const lenPx = (units: number, size: number, b: Bounds) => (units / (b.max
 /** How far one arrow key moves a piece, in map units. */
 export const NUDGE = 250
 
-/** Compass direction of each arrow key on the map (up is north). */
-export const ARROWS: Record<string, { dx: number; dy: number; dir: string }> = {
-  ArrowRight: { dx: 1, dy: 0, dir: 'east' },
-  ArrowLeft: { dx: -1, dy: 0, dir: 'west' },
-  ArrowUp: { dx: 0, dy: 1, dir: 'north' },
-  ArrowDown: { dx: 0, dy: -1, dir: 'south' },
+/** Map direction of each arrow key (up is north). */
+const ARROWS: Record<string, { dx: number; dy: number }> = {
+  ArrowRight: { dx: 1, dy: 0 },
+  ArrowLeft: { dx: -1, dy: 0 },
+  ArrowUp: { dx: 0, dy: 1 },
+  ArrowDown: { dx: 0, dy: -1 },
+}
+
+/** "Vi, 2 east and 1 north of start": where a keyboard move has taken a piece, in NUDGE steps. */
+export function offsetText(name: string, from: Vec2, to: Vec2): string {
+  const dx = Math.round((to.x - from.x) / NUDGE)
+  const dy = Math.round((to.y - from.y) / NUDGE)
+  const parts = [
+    ...(dx ? [`${Math.abs(dx)} ${dx > 0 ? 'east' : 'west'}`] : []),
+    ...(dy ? [`${Math.abs(dy)} ${dy > 0 ? 'north' : 'south'}`] : []),
+  ]
+  return parts.length ? `${name}, ${parts.join(' and ')} of start` : `${name}, back at the start`
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

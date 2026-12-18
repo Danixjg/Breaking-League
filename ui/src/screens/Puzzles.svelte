@@ -40,6 +40,12 @@
 
   const step = $derived(puzzle.steps[run.step])
 
+  // Once solved, the board has nothing to move: focus "Play again".
+  let playAgain = $state<HTMLButtonElement | null>(null)
+  $effect(() => {
+    if (run.solved) playAgain?.focus()
+  })
+
   function onDrop(piece: string, at: Vec2) {
     const out = drop(puzzle, run, piece, at)
     if (out.kind === 'ignored') return
@@ -89,7 +95,7 @@
         <h2>Solved</h2>
         <p>{run.mistakes === 0 ? 'No mistakes.' : `${run.mistakes} ${run.mistakes === 1 ? 'mistake' : 'mistakes'}.`}</p>
         <p class="lesson">{puzzle.solution}</p>
-        <button class="action" onclick={restart}>Play again</button>
+        <button class="action" bind:this={playAgain} onclick={restart}>Play again</button>
       </div>
     {:else}
       <p class="prompt">{step.prompt}</p>

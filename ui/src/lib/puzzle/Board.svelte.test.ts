@@ -105,9 +105,23 @@ it('after a correct keyboard move, focus goes to the next piece to move', () => 
   expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Drag Ahri/)
 })
 
-it('keyboard moves are announced', () => {
+it('every keyboard move is announced with its own text', () => {
   const { target } = board()
   const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
+  const said = () => target.querySelector('[role="status"]')!.textContent
   key(vi_, 'ArrowRight')
-  expect(target.querySelector('[role="status"]')!.textContent).toContain('Vi moved east')
+  expect(said()).toBe('Vi, 1 east of start')
+  // A repeated key must change the text, or a screen reader stays silent.
+  key(vi_, 'ArrowRight')
+  expect(said()).toBe('Vi, 2 east of start')
+  key(vi_, 'ArrowUp')
+  expect(said()).toBe('Vi, 2 east and 1 north of start')
+})
+
+it('a keyboard move into the map edge says so', () => {
+  const { target } = board()
+  const vi_ = target.querySelector<HTMLElement>('[aria-label^="Drag Vi"]')!
+  // Vi starts at x = 4300: 18 steps west reach x = 0, the 19th can't move.
+  for (let i = 0; i < 19; i++) key(vi_, 'ArrowLeft')
+  expect(target.querySelector('[role="status"]')!.textContent).toBe('Vi is at the map edge')
 })
