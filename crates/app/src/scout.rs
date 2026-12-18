@@ -122,6 +122,8 @@ pub struct ChampionCount {
     pub share: i32,
     /// Wins when picked (picks only).
     pub wins: u32,
+    /// Picks whose game has a known result, the denominator of the win rate
+    /// (picks only; 0 for bans).
     pub known_results: u32,
 }
 
@@ -140,6 +142,7 @@ pub struct ScoutView {
     pub team: TeamOption,
     pub games: u32,
     pub wins: u32,
+    /// Games with a known result, the denominator of the win rate.
     pub known_results: u32,
     pub blue_games: u32,
     pub events: Vec<String>,

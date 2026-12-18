@@ -1,6 +1,10 @@
 name: CI
 
 on:
+  # Runs on main as well as PRs: rust-cache only saves its cache from main
+  # (save-if below), so without it every PR run starts cold.
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

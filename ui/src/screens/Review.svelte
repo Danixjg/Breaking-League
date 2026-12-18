@@ -79,9 +79,9 @@
   }
 
   // Opening another game before the last one loaded: the last click wins.
-  let openSeq = 0
+  const opening = latestRequest()
   async function open(g: GameRef) {
-    const seq = ++openSeq
+    const current = opening.begin()
     recording.cancel()
     minimapWrite.cancel()
     picking.cancel()
@@ -100,21 +100,21 @@
     loading = true
     try {
       const r = await commands.reviewMoments(g)
-      if (seq !== openSeq) return
+      if (!current()) return
       review = r
       focus = review.moments[0]?.focus[0] ?? review.players[0]?.player ?? null
       if (review.moments.length) select(review.moments[0])
       commands
         .reviewSyncCandidates(g)
         .then((c) => {
-          if (seq === openSeq) candidates = c
+          if (current()) candidates = c
         })
         .catch(() => {})
       if (info) await loadSync()
     } catch (e) {
-      if (seq === openSeq) error = String(e)
+      if (current()) error = String(e)
     } finally {
-      if (seq === openSeq) loading = false
+      if (current()) loading = false
     }
   }
 
