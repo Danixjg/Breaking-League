@@ -4,12 +4,13 @@
 
 use crate::builds::clock;
 use crate::positions::seen_at;
-pub use crate::positions::{FRESH_S, PIT_RADIUS};
+use crate::positions::{FRESH_S, PIT_RADIUS};
 use core_model::{
     GameEvent, GameRecord, Objective, Participant, PlayerId, Role, Side, Timeline, Vec2,
 };
 use predict::zones::{distance, Zone, Zones};
 use serde::Serialize;
+
 /// Frame read for the jungler's start.
 pub const START_T: u32 = 120;
 /// Frame read for level-1 invades.
@@ -260,7 +261,7 @@ fn share_row(label: &str, known: &[bool]) -> Option<MacroRow> {
 }
 
 /// One team's habits over its games (only games that have a timeline).
-pub fn macro_view(games: &[GameMacro]) -> MacroView {
+pub fn macro_view(games: &[&GameMacro]) -> MacroView {
     if games.is_empty() {
         return MacroView {
             rows: Vec::new(),
@@ -655,7 +656,7 @@ mod tests {
 
     #[test]
     fn the_view_shares_known_values_and_shows_sample_sizes() {
-        let games = vec![
+        let games = [
             GameMacro {
                 jungle_start: Some(JungleStart::TopSide),
                 level1_invade: Some(true),
@@ -679,7 +680,7 @@ mod tests {
             },
             GameMacro::default(),
         ];
-        let v = macro_view(&games);
+        let v = macro_view(&games.iter().collect::<Vec<_>>());
         assert_eq!(v.note, None);
         let r = |label| {
             let x = row(&v, label);
@@ -698,7 +699,7 @@ mod tests {
 
     #[test]
     fn rows_without_any_known_value_are_left_out() {
-        let v = macro_view(&[GameMacro::default()]);
+        let v = macro_view(&[&GameMacro::default()]);
         let labels: Vec<_> = v.rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, vec!["First gank before 8:00"]);
         assert_eq!(v.rows[0].value, "0%");

@@ -323,11 +323,11 @@ pub fn scout_view(
     });
 
     // The team's side of each game that has a timeline.
-    let habits: Vec<GameMacro> = ours
+    let habits: Vec<&GameMacro> = ours
         .iter()
         .filter_map(|(g, side)| {
             let [blue, red] = g.macros.as_ref()?;
-            Some(if *side == Side::Blue { blue } else { red }.clone())
+            Some(if *side == Side::Blue { blue } else { red })
         })
         .collect();
     let macro_view = macro_view(&habits);
@@ -349,7 +349,8 @@ pub fn scout_view(
         objectives,
         objectives_note,
         macro_rows: macro_view.rows,
-        macro_note: macro_view.note,
+        // Like `objectives_note`: no note when the filter keeps no games.
+        macro_note: macro_view.note.filter(|_| n > 0),
     })
 }
 
@@ -454,9 +455,19 @@ pub(crate) mod tests {
         assert_eq!((row.value.as_str(), row.sample), ("100%", 2));
         assert_eq!(v.macro_note, None);
 
-        let v = scout_view(&[g3], "C9", &ScoutFilter::default(), &c).unwrap();
+        let v = scout_view(std::slice::from_ref(&g3), "C9", &ScoutFilter::default(), &c).unwrap();
         assert!(v.macro_rows.is_empty());
         assert!(v.macro_note.is_some());
+
+        // A filter that keeps no games: no timeline note (it would give the
+        // wrong reason), like the first-objectives panel.
+        let none = ScoutFilter {
+            event: Some("Worlds".into()),
+            ..ScoutFilter::default()
+        };
+        let v = scout_view(&[g3], "C9", &none, &c).unwrap();
+        assert_eq!(v.games, 0);
+        assert_eq!(v.macro_note, None);
     }
 
     fn champs() -> Champions {

@@ -66,16 +66,13 @@ mod tests {
 
     fn timeline(frames: Vec<Frame>) -> Timeline {
         Timeline {
-            game: crate::scout::tests::game(
-                1,
-                "LCS",
-                "2026-01-01",
-                "C9",
-                "TL",
-                core_model::Side::Blue,
-            )
-            .record
-            .game,
+            game: core_model::GameRef {
+                series_id: core_model::SeriesId("s".into()),
+                game_id: core_model::GameId("g".into()),
+                game_number: 1,
+                session: 1,
+                valid: true,
+            },
             frames,
             events: vec![],
         }
