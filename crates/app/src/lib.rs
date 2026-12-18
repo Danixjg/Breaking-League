@@ -71,6 +71,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_undo,
             commands::draft_reset,
             commands::draft_set_player,
+            commands::draft_series_start,
+            commands::draft_series_next,
+            commands::draft_series_end,
             commands::lcu_status,
             commands::draft_live,
             // Video agent (crates/video, crates/lesson, specs/07-video.md).

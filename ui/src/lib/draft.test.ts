@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryChampion, SideView } from './bindings'
-import { liveBanner, parsePool, poolText, takenChampions } from './draft'
+import type { LibraryChampion, SeriesView, SideView } from './bindings'
+import { liveBanner, lockedByGame, parsePool, poolText, seriesLabel, takenChampions } from './draft'
 
 const champs: LibraryChampion[] = [
   { id: 'Ahri', name: 'Ahri', tags: [], roles: [] },
@@ -57,5 +57,54 @@ describe('liveBanner', () => {
       tone: 'ok',
       text: 'Live from the League client (read-only).',
     })
+  })
+})
+
+describe('Fearless series', () => {
+  const side = (champions: string[]): SideView => ({
+    side: 'Blue',
+    ours: true,
+    bans: [],
+    picks: champions.map((c) => ({ champion: c, name: c, active: false, label: null })),
+  })
+  const series = (over: Partial<SeriesView> = {}): SeriesView => ({
+    game: 2,
+    best_of: 3,
+    fearless: 'Hard',
+    wins: 1,
+    losses: 0,
+    locked: [
+      { champion: 'Ahri', name: 'Ahri', game: 1, ours: true },
+      { champion: 'KSante', name: "K'Sante", game: 1, ours: false },
+    ],
+    can_next: false,
+    over: false,
+    ...over,
+  })
+
+  it('counts champions locked by the series as taken', () => {
+    const taken = takenChampions(side(['LeeSin']), side([]), series())
+    expect([...taken].sort()).toEqual(['Ahri', 'KSante', 'LeeSin'])
+    expect(takenChampions(side(['LeeSin']), side([]), null).size).toBe(1)
+  })
+
+  it('labels the series with game, length, rule and score', () => {
+    expect(seriesLabel(series())).toBe('Game 2 of 3 · Fearless · 1–0')
+    expect(seriesLabel(series({ fearless: 'Off', game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
+    expect(seriesLabel(series({ over: true, wins: 2, losses: 1, game: 4 }))).toBe('Series over · Fearless · 2–1')
+  })
+
+  it('groups locked champions by game, ours first', () => {
+    const groups = lockedByGame(series({
+      locked: [
+        { champion: 'A', name: 'A', game: 1, ours: false },
+        { champion: 'B', name: 'B', game: 1, ours: true },
+        { champion: 'C', name: 'C', game: 2, ours: true },
+      ],
+    }).locked)
+    expect(groups.map((g) => [g.game, g.ours.map((x) => x.champion), g.theirs.map((x) => x.champion)])).toEqual([
+      [1, ['B'], ['A']],
+      [2, ['C'], []],
+    ])
   })
 })
