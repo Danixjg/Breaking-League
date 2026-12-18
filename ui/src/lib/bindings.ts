@@ -32,9 +32,9 @@ export const commands = {
 	draftSetPlayer: (pickSlot: number, role: Role, pool: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_player", { pickSlot, role, pool }, options),
 	/**
 	 *  Start a best-of series (1, 3 or 5) from an empty game 1, in the current
-	 *  format and side. `fearless`: champions picked in earlier games are locked.
+	 *  format and side. `Hard` Fearless: champions picked in earlier games are locked.
 	 */
-	draftSeriesStart: (bestOf: number, fearless: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, fearless }, options),
+	draftSeriesStart: (bestOf: number, fearless: FearlessMode, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, fearless }, options),
 	/**
 	 *  Finish the current game (with its result, if known) and start the next one
 	 *  on `our_side`.
@@ -285,6 +285,13 @@ export type EventMark = {
 	label: string,
 	at: Vec2,
 };
+
+/**  Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI). */
+export type FearlessMode = 
+/**  Every game is a fresh draft. */
+"Off" | 
+/**  Champions picked in an earlier game are locked for both teams. */
+"Hard";
 
 /**  Snapshot at game time `t` (a multiple of 60). */
 export type Frame = {
@@ -894,7 +901,7 @@ export type SeriesView = {
 	/**  1-based number of the game being drafted. */
 	game: number,
 	best_of: number,
-	fearless: boolean,
+	fearless: FearlessMode,
 	wins: number,
 	losses: number,
 	/**  Champions nobody can pick this game, in game and draft order. */

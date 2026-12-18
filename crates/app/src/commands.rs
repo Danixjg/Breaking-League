@@ -135,15 +135,15 @@ pub fn draft_set_player(
 }
 
 /// Start a best-of series (1, 3 or 5) from an empty game 1, in the current
-/// format and side. `fearless`: champions picked in earlier games are locked.
+/// format and side. `Hard` Fearless: champions picked in earlier games are locked.
 #[tauri::command]
 #[specta::specta]
 pub fn draft_series_start(
     state: State<'_, AppState>,
     best_of: u8,
-    fearless: bool,
+    fearless: crate::draft_view::FearlessMode,
 ) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.start_series(best_of, fearless))??;
+    state.with_sandbox(|s| s.start_series(best_of, fearless.into()))??;
     sandbox_view(&state, None)
 }
 

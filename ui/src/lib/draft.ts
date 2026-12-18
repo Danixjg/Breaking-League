@@ -39,7 +39,7 @@ export function takenChampions(blue: SideView, red: SideView, series: SeriesView
 /** "Game 2 of 3 · Fearless · 1–0", or "Series over · …" once decided. */
 export function seriesLabel(s: SeriesView): string {
   const head = s.over ? 'Series over' : `Game ${s.game} of ${s.best_of}`
-  return [head, ...(s.fearless ? ['Fearless'] : []), `${s.wins}–${s.losses}`].join(' · ')
+  return [head, ...(s.fearless === 'Hard' ? ['Fearless'] : []), `${s.wins}–${s.losses}`].join(' · ')
 }
 
 export type LockedGame = { game: number; ours: LockedView[]; theirs: LockedView[] }

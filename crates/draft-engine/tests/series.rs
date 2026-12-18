@@ -215,3 +215,26 @@ fn suggestions_never_offer_a_champion_locked_by_fearless() {
         );
     }
 }
+
+#[test]
+fn a_series_exposes_its_settings_read_only() {
+    let s = Series::new(DraftFormat::Tournament, 5, Fearless::Off).unwrap();
+    assert_eq!(s.format(), DraftFormat::Tournament);
+    assert_eq!(s.best_of(), 5);
+    assert_eq!(s.fearless(), Fearless::Off);
+    assert!(s.games().is_empty());
+}
+
+#[test]
+fn a_saved_series_round_trips_and_a_bad_one_is_refused() {
+    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    s.finish_game(&complete(s.next_game(Side::Blue), "g1-"), Some(true))
+        .unwrap();
+    let json = serde_json::to_string(&s).unwrap();
+    assert_eq!(serde_json::from_str::<Series>(&json).unwrap(), s);
+
+    // `new()`'s rule holds for deserialised series too: best of 2 is refused.
+    let bad = json.replace("\"best_of\":3", "\"best_of\":2");
+    assert_ne!(bad, json);
+    assert!(serde_json::from_str::<Series>(&bad).is_err());
+}

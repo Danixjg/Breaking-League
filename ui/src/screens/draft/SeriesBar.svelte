@@ -2,7 +2,7 @@
      move on. Under Fearless, champions picked in earlier games are shown here and locked. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
-  import type { SeriesView } from '../../lib/bindings'
+  import type { FearlessMode, SeriesView } from '../../lib/bindings'
   import { lockedByGame, seriesLabel } from '../../lib/draft'
 
   let {
@@ -12,7 +12,7 @@
     onend,
   }: {
     series: SeriesView | null
-    onstart: (bestOf: number, fearless: boolean) => void
+    onstart: (bestOf: number, fearless: FearlessMode) => void
     onnext: (weWon: boolean | null) => void
     onend: () => void
   } = $props()
@@ -62,7 +62,7 @@
         </select>
       </label>
       <label><input type="checkbox" bind:checked={fearless} /> Fearless</label>
-      <button onclick={() => onstart(bestOf, fearless)}>Start series</button>
+      <button onclick={() => onstart(bestOf, fearless ? 'Hard' : 'Off')}>Start series</button>
       <span class="muted">Starts game 1 from an empty draft.</span>
     </div>
   {/if}

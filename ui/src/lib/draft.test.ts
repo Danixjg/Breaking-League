@@ -70,7 +70,7 @@ describe('Fearless series', () => {
   const series = (over: Partial<SeriesView> = {}): SeriesView => ({
     game: 2,
     best_of: 3,
-    fearless: true,
+    fearless: 'Hard',
     wins: 1,
     losses: 0,
     locked: [
@@ -90,7 +90,7 @@ describe('Fearless series', () => {
 
   it('labels the series with game, length, rule and score', () => {
     expect(seriesLabel(series())).toBe('Game 2 of 3 · Fearless · 1–0')
-    expect(seriesLabel(series({ fearless: false, game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
+    expect(seriesLabel(series({ fearless: 'Off', game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
     expect(seriesLabel(series({ over: true, wins: 2, losses: 1, game: 4 }))).toBe('Series over · Fearless · 2–1')
   })
 

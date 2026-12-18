@@ -2,7 +2,7 @@
 //! Fearless"). Plain data like [`DraftState`]: the App keeps one in the sandbox and
 //! asks it for each next game's starting state.
 
-use crate::state::{is_skipped_ban, DraftState};
+use crate::state::DraftState;
 use core_model::{ActionKind, ChampionId, DraftAction, DraftFormat, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -48,12 +48,34 @@ pub struct UsedChampion {
     pub ours: bool,
 }
 
+/// Fields are private so every `Series`, built or deserialised, went through
+/// [`Series::new`]'s checks.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(try_from = "SeriesData")]
 pub struct Series {
-    pub format: DraftFormat,
-    pub best_of: u8,
-    pub fearless: Fearless,
-    pub games: Vec<SeriesGame>,
+    format: DraftFormat,
+    best_of: u8,
+    fearless: Fearless,
+    games: Vec<SeriesGame>,
+}
+
+/// `Series` as stored, before validation.
+#[derive(Deserialize)]
+struct SeriesData {
+    format: DraftFormat,
+    best_of: u8,
+    fearless: Fearless,
+    games: Vec<SeriesGame>,
+}
+
+impl TryFrom<SeriesData> for Series {
+    type Error = SeriesError;
+
+    fn try_from(d: SeriesData) -> Result<Self, SeriesError> {
+        let mut s = Series::new(d.format, d.best_of, d.fearless)?;
+        s.games = d.games;
+        Ok(s)
+    }
 }
 
 impl Series {
@@ -67,6 +89,24 @@ impl Series {
             fearless,
             games: Vec::new(),
         })
+    }
+
+    pub fn format(&self) -> DraftFormat {
+        self.format
+    }
+
+    /// 1, 3 or 5.
+    pub fn best_of(&self) -> u8 {
+        self.best_of
+    }
+
+    pub fn fearless(&self) -> Fearless {
+        self.fearless
+    }
+
+    /// The finished games, in order.
+    pub fn games(&self) -> &[SeriesGame] {
+        &self.games
     }
 
     /// 1-based number of the game being drafted next.
@@ -98,7 +138,7 @@ impl Series {
             .flat_map(|(g, game)| {
                 g.actions
                     .iter()
-                    .filter(|a| a.kind == ActionKind::Pick && !is_skipped_ban(a))
+                    .filter(|a| a.kind == ActionKind::Pick)
                     .map(move |a| UsedChampion {
                         champion: a.champion.clone(),
                         game,

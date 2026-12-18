@@ -3,7 +3,7 @@
 //! lines, and the pick-order plan.
 
 use crate::engines::draft::{
-    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
+    is_skipped_ban, DraftModel, Fearless, DraftState, Evidence, EvidenceKind, PickPlan, PlayerSlot, Turn,
 };
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
@@ -107,13 +107,40 @@ pub struct DraftView {
     pub series: Option<SeriesView>,
 }
 
+/// Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI).
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FearlessMode {
+    /// Every game is a fresh draft.
+    Off,
+    /// Champions picked in an earlier game are locked for both teams.
+    Hard,
+}
+
+impl From<FearlessMode> for Fearless {
+    fn from(m: FearlessMode) -> Self {
+        match m {
+            FearlessMode::Off => Fearless::Off,
+            FearlessMode::Hard => Fearless::Hard,
+        }
+    }
+}
+
+impl From<Fearless> for FearlessMode {
+    fn from(f: Fearless) -> Self {
+        match f {
+            Fearless::Off => FearlessMode::Off,
+            Fearless::Hard => FearlessMode::Hard,
+        }
+    }
+}
+
 /// A best-of series in the sandbox, with its Fearless locks.
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct SeriesView {
     /// 1-based number of the game being drafted.
     pub game: u8,
     pub best_of: u8,
-    pub fearless: bool,
+    pub fearless: FearlessMode,
     pub wins: u8,
     pub losses: u8,
     /// Champions nobody can pick this game, in game and draft order.

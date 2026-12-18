@@ -9,10 +9,10 @@
 - A `locked: HashSet<ChampionId>` input is empty by default. Champions in it can't be banned or picked by either team. A `Series` fills it for Fearless (below).
 
 ## Series and Fearless
-`Series { format, best_of, fearless, games }` (`src/series.rs`) is plain data like `DraftState`: the App's sandbox keeps one and asks it for each game's starting state.
+`Series { format, best_of, fearless, games }` (`src/series.rs`) is plain data like `DraftState`: the App's sandbox keeps one and asks it for each game's starting state. Its fields are private (read them with `format()`, `best_of()`, `fearless()`, `games()`), and deserialising checks them like `Series::new`, so every series obeys the rules below.
 - `best_of` is 1, 3 or 5. The series is over when a team has won the majority of games (results are optional) or every game was played.
 - `Fearless::Hard` (the 2025–26 pro rule): every champion **picked** in an earlier game is in the next game's `locked`, for both teams. Bans don't carry over. `Fearless::Off`: every game starts empty.
-- `next_game(our_side)` → the next game's empty `DraftState` with `locked` filled. `finish_game(&draft, we_won)` records a complete draft of the series' format. `reopen_last_game()` takes the last game back (the sandbox's undo on an empty game).
+- `next_game(our_side)` → the next game's empty `DraftState` with `locked` filled. `finish_game(&draft, we_won)` records a complete draft of the series' format. `reopen_last_game()` takes the last game back (the sandbox's undo on an empty game, or on the deciding game once the series is over). When a game decides the series, the sandbox keeps its draft on screen rather than opening an empty next game; resetting a decided series ends it.
 - `used()` lists the champions played so far with their game and whether we picked them, for the UI.
 - Suggestions need nothing new: `suggest_bans`/`suggest_picks` already skip `locked`. The model still trains on game 1 only, so Fearless doesn't skew its statistics.
 

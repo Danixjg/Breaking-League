@@ -3,7 +3,7 @@
      a best-of series with Fearless locks. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { commands, events, type DraftFormat, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
+  import { commands, events, type DraftFormat, type FearlessMode, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
   import { liveBanner, takenChampions } from '../lib/draft'
   import { loadLibrary } from '../lib/libraryStore'
   import ChampionGrid from './draft/ChampionGrid.svelte'
@@ -62,7 +62,7 @@
   function reset(format: DraftFormat, side: Side) {
     run(commands.draftReset(format, side))
   }
-  function startSeries(bestOf: number, fearless: boolean) {
+  function startSeries(bestOf: number, fearless: FearlessMode) {
     run(commands.draftSeriesStart(bestOf, fearless))
   }
   function nextGame(weWon: boolean | null) {
