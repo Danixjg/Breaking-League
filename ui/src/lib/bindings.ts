@@ -513,6 +513,13 @@ export type LockedView = {
 /**  What a player does in the next 60 s. */
 export type MacroAction = "Farm" | "Objective" | "Fight" | "Poke" | "Rotate" | "Vision";
 
+export type MacroRow = {
+	label: string,
+	/**  "62%", "3", "40% (median 3:45)". */
+	value: string,
+	sample: number,
+};
+
 /**  An arrow in map units. */
 export type MapArrow = {
 	from: Vec2,
@@ -885,6 +892,10 @@ export type ScoutView = {
 	objectives: ObjectiveRow[],
 	/**  Shown when objective timings can't be computed yet. */
 	objectives_note: string | null,
+	/**  The team's early map habits (specs/08-scout-macro.md), with sample sizes. */
+	macro_rows: MacroRow[],
+	/**  Shown when no game has a timeline yet. */
+	macro_note: string | null,
 };
 
 /**

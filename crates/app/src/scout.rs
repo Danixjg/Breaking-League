@@ -3,6 +3,7 @@
 //! Filters: event and date range.
 
 use crate::builds::clock;
+use crate::scout_macro::{macro_view, GameMacro, MacroRow};
 use champions::Champions;
 use core_model::{
     ActionKind, ChampionId, GameEvent, GameRecord, Objective, Side, TeamId, Timeline,
@@ -20,6 +21,8 @@ pub struct ScoutGame {
     pub date: String,
     /// First time each objective type was taken, and by which side.
     pub firsts: Option<Vec<(ObjectiveKind, u32, Side)>>,
+    /// Map habits of each team, `[blue, red]` (`None` without a timeline).
+    pub macros: Option<[GameMacro; 2]>,
 }
 
 /// Objective types the first-objective table shows.
@@ -153,6 +156,10 @@ pub struct ScoutView {
     pub objectives: Vec<ObjectiveRow>,
     /// Shown when objective timings can't be computed yet.
     pub objectives_note: Option<String>,
+    /// The team's early map habits (specs/08-scout-macro.md), with sample sizes.
+    pub macro_rows: Vec<MacroRow>,
+    /// Shown when no game has a timeline yet.
+    pub macro_note: Option<String>,
 }
 
 /// What the Scout screen needs before a team is chosen.
@@ -315,6 +322,16 @@ pub fn scout_view(
             .to_string()
     });
 
+    // The team's side of each game that has a timeline.
+    let habits: Vec<&GameMacro> = ours
+        .iter()
+        .filter_map(|(g, side)| {
+            let [blue, red] = g.macros.as_ref()?;
+            Some(if *side == Side::Blue { blue } else { red })
+        })
+        .collect();
+    let macro_view = macro_view(&habits);
+
     Some(ScoutView {
         team: TeamOption {
             id: team.into(),
@@ -331,6 +348,9 @@ pub fn scout_view(
         banned_against: counts(against, n, champions),
         objectives,
         objectives_note,
+        macro_rows: macro_view.rows,
+        // Like `objectives_note`: no note when the filter keeps no games.
+        macro_note: macro_view.note.filter(|_| n > 0),
     })
 }
 
@@ -399,7 +419,55 @@ pub(crate) mod tests {
             event: event.into(),
             date: date.into(),
             firsts: None,
+            macros: None,
         }
+    }
+
+    #[test]
+    fn map_habits_read_the_teams_own_side_in_each_game() {
+        use crate::scout_macro::GameMacro;
+        let invades = |blue: bool, red: bool| {
+            Some([
+                GameMacro {
+                    level1_invade: Some(blue),
+                    ..GameMacro::default()
+                },
+                GameMacro {
+                    level1_invade: Some(red),
+                    ..GameMacro::default()
+                },
+            ])
+        };
+        // C9 is blue in game 1 and red in game 2, and invades in both.
+        let mut g1 = game(1, "LCS", "2026-01-01", "C9", "TL", Side::Blue);
+        g1.macros = invades(true, false);
+        let mut g2 = game(2, "LCS", "2026-01-02", "TL", "C9", Side::Red);
+        g2.macros = invades(false, true);
+        // No timeline: left out of the sample.
+        let g3 = game(3, "LCS", "2026-01-03", "C9", "TL", Side::Blue);
+        let c = champs();
+        let v = scout_view(&[g1, g2, g3.clone()], "C9", &ScoutFilter::default(), &c).unwrap();
+        let row = v
+            .macro_rows
+            .iter()
+            .find(|r| r.label == "Level-1 invade")
+            .unwrap();
+        assert_eq!((row.value.as_str(), row.sample), ("100%", 2));
+        assert_eq!(v.macro_note, None);
+
+        let v = scout_view(std::slice::from_ref(&g3), "C9", &ScoutFilter::default(), &c).unwrap();
+        assert!(v.macro_rows.is_empty());
+        assert!(v.macro_note.is_some());
+
+        // A filter that keeps no games: no timeline note (it would give the
+        // wrong reason), like the first-objectives panel.
+        let none = ScoutFilter {
+            event: Some("Worlds".into()),
+            ..ScoutFilter::default()
+        };
+        let v = scout_view(&[g3], "C9", &none, &c).unwrap();
+        assert_eq!(v.games, 0);
+        assert_eq!(v.macro_note, None);
     }
 
     fn champs() -> Champions {

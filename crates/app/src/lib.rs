@@ -17,10 +17,12 @@ pub mod live;
 pub mod metrics;
 pub mod models;
 pub mod paths;
+pub mod positions;
 pub mod puzzles;
 pub mod review;
 pub mod sandbox;
 pub mod scout;
+pub mod scout_macro;
 pub mod settings;
 mod state;
 #[cfg(test)]
