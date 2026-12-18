@@ -109,6 +109,8 @@ export const commands = {
 	scoutPuzzles: (team: string, games: number, options?: InvokeOptions) => __TAURI_INVOKE<Puzzle[]>("scout_puzzles", { team, games }, options),
 	/**  The Review screen's game picker: event → series → game. */
 	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
+	/**  The Puzzles screen's board: the minimap file and the map area it covers. */
+	puzzleBoard: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleBoard>("puzzle_board", undefined, options),
 	/**  Open a game: timeline bar with moment markers and the players. */
 	reviewMoments: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<ReviewGame>("review_moments", { game }, options),
 	/**
@@ -516,6 +518,13 @@ export type LockedView = {
 /**  What a player does in the next 60 s. */
 export type MacroAction = "Farm" | "Objective" | "Fight" | "Poke" | "Rotate" | "Vision";
 
+export type MacroRow = {
+	label: string,
+	/**  "62%", "3", "40% (median 3:45)". */
+	value: string,
+	sample: number,
+};
+
 /**  An arrow in map units. */
 export type MapArrow = {
 	from: Vec2,
@@ -791,6 +800,13 @@ export type Puzzle = {
 	solution: string,
 };
 
+export type PuzzleBoard = {
+	/**  The downloaded minimap (Data Dragon map11.png), once it's in the cache. */
+	minimap: string | null,
+	/**  Map units the minimap covers: the bounds the Review overlays use. */
+	bounds: MapBounds,
+};
+
 /**  A circle on the map. */
 export type PuzzleCircle = {
 	at: Vec2,
@@ -930,6 +946,10 @@ export type ScoutView = {
 	objectives: ObjectiveRow[],
 	/**  Shown when objective timings can't be computed yet. */
 	objectives_note: string | null,
+	/**  The team's early map habits (specs/08-scout-macro.md), with sample sizes. */
+	macro_rows: MacroRow[],
+	/**  Shown when no game has a timeline yet. */
+	macro_note: string | null,
 };
 
 /**

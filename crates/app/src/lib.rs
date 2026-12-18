@@ -18,9 +18,12 @@ pub mod metrics;
 pub mod models;
 pub mod opponent_puzzles;
 pub mod paths;
+pub mod positions;
+pub mod puzzles;
 pub mod review;
 pub mod sandbox;
 pub mod scout;
+pub mod scout_macro;
 pub mod settings;
 mod state;
 #[cfg(test)]
@@ -101,6 +104,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::scout_team,
             commands::scout_puzzles,
             commands::review_games,
+            commands::puzzle_board,
             commands::review_moments,
             commands::review_frame,
             commands::predict_at,

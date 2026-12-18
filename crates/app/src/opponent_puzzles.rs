@@ -741,6 +741,7 @@ mod tests {
             event: "LCK".into(),
             date: date.into(),
             firsts: None,
+            macros: None,
         }
     }
 

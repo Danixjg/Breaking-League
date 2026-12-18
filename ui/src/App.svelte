@@ -8,6 +8,7 @@
   import Draft from './screens/Draft.svelte'
   import Library from './screens/Library.svelte'
   import Placeholder from './screens/Placeholder.svelte'
+  import Puzzles from './screens/Puzzles.svelte'
   import Review from './screens/Review.svelte'
   import Scout from './screens/Scout.svelte'
   import Settings from './screens/Settings.svelte'
@@ -60,6 +61,8 @@
       <Scout />
     {:else if nav.current.screen === 'settings'}
       <Settings />
+    {:else if nav.current.screen === 'puzzles'}
+      <Puzzles />
     {:else if nav.current.screen === 'library'}
       <Library />
     {:else if DEV && nav.current.screen === 'video-lab'}
